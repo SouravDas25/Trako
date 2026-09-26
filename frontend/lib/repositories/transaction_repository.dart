@@ -282,6 +282,7 @@ class TransactionRepository {
     final t = legacy.Transaction();
     t.id = (json['id'] as num?)?.toInt();
     t.name = (json['name'] as String?) ?? '';
+    t.comments = (json['comments'] as String?) ?? '';
     t.amount = ((json['amount'] as num?) ?? 0).toDouble();
     // date expected as ISO string
     final dateStr = json['date'] as String?;
