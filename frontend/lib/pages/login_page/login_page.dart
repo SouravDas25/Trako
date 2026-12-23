@@ -216,11 +216,21 @@ class _LoginPage extends State<LoginForm> {
     final enabled = !_submitting &&
         !_checkingExistingSession &&
         (!_waitingForBrowser || reopen);
+    // Looks like the Login button when it is the only way to log in.
+    final primary = !_options.localLoginEnabled;
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
         key: const Key('login_external'),
         style: OutlinedButton.styleFrom(
+          foregroundColor: primary ? Colors.white : Colors.teal,
+          backgroundColor: primary ? Colors.teal : null,
+          side: const BorderSide(color: Colors.teal),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
           padding: const EdgeInsets.symmetric(vertical: 16.0),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
