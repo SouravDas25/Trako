@@ -49,8 +49,8 @@ public class LocalTokenVerifier implements TokenVerifier {
         } catch (UsernameNotFoundException e) {
             log.warn("The user named in the JWT Token does not exist");
         } catch (JwtException | IllegalArgumentException e) {
-            // Also reached by an external token that its own verifier refused, so not worth a stack trace.
-            log.warn("Not a valid Tracko token: {}", e.getMessage());
+            // Also reached by an external token that its own verifier refused and already explained.
+            log.warn("Not a valid Tracko token: {}", e.getClass().getSimpleName());
         }
         return Optional.empty();
     }

@@ -53,6 +53,17 @@ Future<void> _waitForQuietNetwork(WidgetTester tester) async {
   }
 }
 
+/// A page that was left stays in the tree until its exit animation has ended.
+Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
+  final end = DateTime.now().add(const Duration(seconds: 10));
+  while (finder.evaluate().isNotEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      throw TestFailure('Still shown: ${finder.description}');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _bootToLogin(WidgetTester tester) async {
   await sl<SessionService>().logout();
   app.main();
@@ -191,7 +202,7 @@ void externalLoginScenarios() {
       await expectLater(
           sl<UserRepository>().getMe(), throwsA(isA<DioException>()));
       await waitFor(tester, _browserLoginFinder);
-      expect(_homeFinder, findsNothing);
+      await _waitUntilGone(tester, _homeFinder);
       expect(await _storedToken(), isNull);
     });
 
