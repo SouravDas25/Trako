@@ -6,11 +6,14 @@ profile (H2 in-memory, port 8080), wait until the ``GlobalStartupSeeder`` has
 seeded the demo user + categories, start chromedriver, then drive the app on
 Chrome/web via ``flutter drive`` and tear everything down.
 
+The backend also gets an external auth server, ``e2e_auth_server.py``, next to its
+own password login.
+
 Designed to run locally (with a display) or in CI under ``xvfb-run`` so Chrome
 has a display to attach to.
 
 Requires: Maven, Flutter, Chrome + chromedriver on PATH, and the Python
-packages ``requests`` and ``psutil``.
+packages ``requests``, ``psutil`` and ``pyjwt[crypto]``.
 """
 import os
 import shutil
@@ -21,6 +24,8 @@ from pathlib import Path
 
 import requests
 
+import e2e_auth_server
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = PROJECT_ROOT / "backend"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
@@ -28,8 +33,11 @@ BACKEND_LOG = FRONTEND_DIR / "integration_test" / "backend.log"
 
 BASE_URL = "http://localhost:8080"
 CHROMEDRIVER_PORT = 4444
+# Fixed, because the auth server only accepts the exact redirect URI.
+WEB_PORT = 5005
 SEED_EMAIL = "user@example.com"
 SEED_PASSWORD = "password"
+ADMIN_EMAIL = "admin@mail.com"
 # Seeded by GlobalStartupSeeder. The seeder is an ApplicationRunner that
 # finishes *after* /api/health starts returning 200, so gate on these before
 # launching the UI to avoid starting a test mid-seed.
@@ -73,6 +81,12 @@ def start_backend():
     proc = subprocess.Popen(
         [mvn_cmd, "spring-boot:run", "-Dspring-boot.run.profiles=test"],
         cwd=BACKEND_DIR,
+        env={
+            **os.environ,
+            "AUTH_EXTERNAL_ISSUER": e2e_auth_server.ISSUER,
+            "AUTH_EXTERNAL_AUDIENCE": e2e_auth_server.AUDIENCE,
+            "AUTH_EXTERNAL_CLIENT_ID": e2e_auth_server.CLIENT_ID,
+        },
         stdout=open(BACKEND_LOG, "w", encoding="utf-8"),
         stderr=subprocess.STDOUT,
         text=True,
@@ -154,6 +168,34 @@ def wait_for_seed(max_attempts: int = 60) -> bool:
     return False
 
 
+def _auth_headers(email: str) -> dict:
+    resp = requests.post(
+        f"{BASE_URL}/api/login",
+        json={"username": email, "password": SEED_PASSWORD},
+        timeout=5,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {_extract_token(resp.json())}"}
+
+
+def link_external_user() -> bool:
+    """Link the seeded user to its login on the auth server, as an admin does."""
+    try:
+        me = requests.get(f"{BASE_URL}/api/user/me", headers=_auth_headers(SEED_EMAIL), timeout=5)
+        me.raise_for_status()
+        resp = requests.post(
+            f"{BASE_URL}/api/user/{me.json()['result']['id']}/identities",
+            headers=_auth_headers(ADMIN_EMAIL),
+            json={"subject": e2e_auth_server.SUBJECT},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        print(f"Could not link the seeded user to the auth server: {e}")
+        return False
+
+
 def _find_chromedriver():
     """Locate a chromedriver binary.
 
@@ -222,6 +264,7 @@ def run_flutter_drive() -> int:
         "--target=integration_test/app_test.dart",
         "-d",
         "web-server",
+        f"--web-port={WEB_PORT}",
         "--browser-name=chrome",
     ]
     result = subprocess.run(cmd, cwd=FRONTEND_DIR)
@@ -272,13 +315,16 @@ def stop_backend(proc):
 
 
 def main() -> int:
+    auth_server = e2e_auth_server.AuthServer(f"http://localhost:{WEB_PORT}/auth.html")
+    auth_server.start()
+
     backend = start_backend()
     if not backend:
         return 1
 
     chromedriver = None
     try:
-        if not wait_for_seed():
+        if not (wait_for_seed() and link_external_user()):
             dump_backend_log_tail()
             return 1
 
@@ -288,6 +334,9 @@ def main() -> int:
             return 1
 
         rc = run_flutter_drive()
+        for violation in auth_server.violations:
+            print(f"The app broke the login protocol: {violation}")
+            rc = rc or 1
         if rc != 0:
             dump_backend_log_tail()
         return rc

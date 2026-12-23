@@ -27,7 +27,13 @@ public class JwtUserDetailsService implements UserDetailsService {
         if (u == null) {
             throw new UsernameNotFoundException("User not found in DB.");
         }
+        return toUserDetails(u);
+    }
 
+    /**
+     * Builds the principal that the rest of the application expects for this user.
+     */
+    public UserDetails toUserDetails(com.trako.entities.User u) {
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
         if (u.isAdmin()) {
             authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));

@@ -15,3 +15,5 @@ databaseChangeLog:
             file: db/changelog/006-scope-json-store-to-user.yaml
     -   include:
             file: db/changelog/007-add-transaction-history.yaml
+    -   include:
+            file: db/changelog/008-add-user-identities.yaml

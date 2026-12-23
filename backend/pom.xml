@@ -116,6 +116,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- Verifies access tokens from an external auth server. Only the JWT decoder, because the
+             resource-server starter would also bring its own web security auto-configuration. -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
         <!-- JSON Web Token (JJWT) - modular artifacts for 0.12.x -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

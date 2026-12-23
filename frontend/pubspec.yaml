@@ -41,6 +41,13 @@ dependencies:
   json_annotation: ^4.8.1
   get_it: ^7.7.0
 
+  # Login through an external OAuth 2.1 / OIDC server
+  oauth2: ^2.0.3
+  # 5.x needs compileSdk 36 and AGP 8.9+; 6.x also needs minSdk 24 and AGP 9
+  flutter_web_auth_2: ^4.1.0
+  http: ^1.2.0
+  url_launcher: ^6.1.6
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

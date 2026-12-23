@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tracko/main.dart' as app;
 
+import 'external_login_scenarios.dart';
+
 /// End-to-end tests that drive the real UI against a **live backend**.
 ///
 /// These are meant to run via `frontend/run_e2e_test.py`, which boots the
@@ -11,6 +13,8 @@ import 'package:tracko/main.dart' as app;
 /// `password`, a default "Cash" account, and the default categories (FOOD,
 /// INCOME, TRANSFER, …). On **web** the app auto-configures its base URL to
 /// http://localhost:8080, so no setup is needed inside the tests.
+///
+/// The runner also starts the auth server that [externalLoginScenarios] needs.
 ///
 /// Run directly (backend + chromedriver already up):
 ///   flutter drive \
@@ -169,4 +173,6 @@ void main() {
       expect(_homeFinder, findsOneWidget);
     });
   });
+
+  externalLoginScenarios();
 }

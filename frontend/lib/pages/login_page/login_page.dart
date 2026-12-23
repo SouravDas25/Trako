@@ -7,6 +7,8 @@ import 'package:tracko/pages/backend_setup_page/backend_setup_page.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/services/SessionService.dart';
+import 'package:tracko/services/external_auth_service.dart';
+import 'package:flutter/foundation.dart';
 
 class LoginPage extends StatelessWidget {
   LoginPage({Key? key}) : super(key: key);
@@ -53,10 +55,13 @@ class _LoginPage extends State<LoginForm> {
   bool _submitting = false;
   bool _obscurePassword = true;
   bool _checkingExistingSession = false;
+  bool _waitingForBrowser = false;
+  LoginOptions _options = LoginOptions.passwordOnly;
 
   @override
   void initState() {
     super.initState();
+    _loadOptions();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       AppLog.d('[LoginPage] session-check: start');
       setState(() => _checkingExistingSession = true);
@@ -75,6 +80,13 @@ class _LoginPage extends State<LoginForm> {
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/home');
       } catch (_) {
+        if (await sl<AuthService>().hasServerSession()) {
+          // ApiClient ends a session that the auth server rejects. This one may
+          // still be good, for example when that server is down right now.
+          AppLog.d('[LoginPage] session-check: /me failed; keeping session');
+          _showError('Could not check your session. Please try again.');
+          return;
+        }
         AppLog.d(
             '[LoginPage] session-check: /me failed; logging out and staying on /login');
         try {
@@ -96,6 +108,18 @@ class _LoginPage extends State<LoginForm> {
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadOptions() async {
+    final options = await sl<ExternalAuthService>().loadOptions();
+    if (mounted) setState(() => _options = options);
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   String _friendlyError(Object e) {
@@ -155,8 +179,73 @@ class _LoginPage extends State<LoginForm> {
     }
   }
 
+  Future<void> _signInWithBrowser(ExternalAuthServer server) async {
+    if (_waitingForBrowser) {
+      await sl<ExternalAuthService>().reopenBrowser();
+      return;
+    }
+
+    setState(() => _waitingForBrowser = true);
+    try {
+      final token = await sl<AuthService>().signInWithServer(server);
+      if (token == null) return;
+      await sl<SessionService>().fetchMe(forceRefresh: true);
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/home');
+    } on ExternalAuthException catch (e) {
+      _showError(e.message);
+    } catch (e) {
+      // Only the type: the error itself can contain a token.
+      AppLog.d('[LoginPage] browser sign-in failed: ${e.runtimeType}');
+      final status = e is DioException ? e.response?.statusCode : null;
+      if (status == 401 || status == 403) {
+        await sl<SessionService>().logout();
+        _showError('This account is not linked to a Tracko user.');
+      } else {
+        _showError(_friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _waitingForBrowser = false);
+    }
+  }
+
+  Widget _browserButton(ExternalAuthServer server) {
+    // On web the user may have closed the login page without the app noticing,
+    // so the button stays usable and opens it again.
+    final reopen = kIsWeb && _waitingForBrowser;
+    final enabled = !_submitting &&
+        !_checkingExistingSession &&
+        (!_waitingForBrowser || reopen);
+    // Looks like the Login button when it is the only way to log in.
+    final primary = !_options.localLoginEnabled;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        key: const Key('login_external'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primary ? Colors.white : Colors.teal,
+          backgroundColor: primary ? Colors.teal : null,
+          side: const BorderSide(color: Colors.teal),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 16.0),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: enabled ? () => _signInWithBrowser(server) : null,
+        icon: const Icon(Icons.open_in_browser),
+        label: Text(reopen ? 'Open sign-in page again' : 'Sign in with browser'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final external = _options.external;
     return Form(
       key: _formKey,
       child: Column(
@@ -167,101 +256,110 @@ class _LoginPage extends State<LoginForm> {
               padding: EdgeInsets.only(bottom: 12),
               child: LinearProgressIndicator(minHeight: 2),
             ),
-          TextFormField(
-            key: const Key('login_email'),
-            controller: _usernameController,
-            decoration: InputDecoration(
-              labelText: 'Email',
-              prefixIcon: const Icon(Icons.email_outlined),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.grey.shade400),
-              ),
-            ),
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.username, AutofillHints.email],
-            autocorrect: false,
-            enableSuggestions: false,
-            validator: (value) {
-              if (value?.isEmpty ?? true) {
-                return 'Email is required';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 20),
-          TextFormField(
-            key: const Key('login_password'),
-            controller: _passwordController,
-            decoration: InputDecoration(
-              labelText: 'Password',
-              prefixIcon: const Icon(Icons.lock_outline),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.grey.shade400),
-              ),
-              suffixIcon: IconButton(
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-                icon: Icon(
-                    _obscurePassword ? Icons.visibility : Icons.visibility_off),
-              ),
-            ),
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.password],
-            autocorrect: false,
-            enableSuggestions: false,
-            onFieldSubmitted: (_) => _submit(),
-            validator: (value) {
-              if (value?.isEmpty ?? true) {
-                return 'Password is required';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 30),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              key: const Key('login_submit'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.teal,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16.0),
-                shape: RoundedRectangleBorder(
+          if (_options.localLoginEnabled) ...[
+            TextFormField(
+              key: const Key('login_email'),
+              controller: _usernameController,
+              decoration: InputDecoration(
+                labelText: 'Email',
+                prefixIcon: const Icon(Icons.email_outlined),
+                border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                elevation: 2,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade400),
+                ),
               ),
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text(
-                      'Login',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username, AutofillHints.email],
+              autocorrect: false,
+              enableSuggestions: false,
+              validator: (value) {
+                if (value?.isEmpty ?? true) {
+                  return 'Email is required';
+                }
+                return null;
+              },
             ),
-          ),
+            const SizedBox(height: 20),
+            TextFormField(
+              key: const Key('login_password'),
+              controller: _passwordController,
+              decoration: InputDecoration(
+                labelText: 'Password',
+                prefixIcon: const Icon(Icons.lock_outline),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade400),
+                ),
+                suffixIcon: IconButton(
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(_obscurePassword
+                      ? Icons.visibility
+                      : Icons.visibility_off),
+                ),
+              ),
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              autocorrect: false,
+              enableSuggestions: false,
+              onFieldSubmitted: (_) => _submit(),
+              validator: (value) {
+                if (value?.isEmpty ?? true) {
+                  return 'Password is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 30),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: const Key('login_submit'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.teal,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16.0),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 2,
+                ),
+                onPressed: _submitting ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text(
+                        'Login',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+          if (external != null) ...[
+            const SizedBox(height: 16),
+            _browserButton(external),
+          ],
+          if (external == null && !_options.localLoginEnabled)
+            const Text('This server does not offer a way to log in.'),
           const SizedBox(height: 16),
           if (!ApiConfig.isProduction)
             TextButton.icon(
-              onPressed: _submitting
+              onPressed: _submitting || _waitingForBrowser
                   ? null
                   : () async {
                       await ApiConfig.reset();

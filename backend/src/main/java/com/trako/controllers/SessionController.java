@@ -1,5 +1,6 @@
 package com.trako.controllers;
 
+import com.trako.auth.AuthConditions;
 import com.trako.entities.User;
 import com.trako.models.request.AuthicationRequest;
 import com.trako.models.request.LoginRequest;
@@ -18,6 +19,7 @@ import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Authentication", description = "Obtain a JWT token")
 @RestController
+@Conditional(AuthConditions.LocalLoginEnabled.class)
 public class SessionController {
 
     private static final Logger log = LoggerFactory.getLogger(SessionController.class);

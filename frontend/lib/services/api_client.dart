@@ -7,6 +7,7 @@ import '../config/api_config.dart';
 import '../Utils/WidgetUtil.dart';
 import '../Utils/AppLog.dart';
 import 'SessionService.dart';
+import 'external_auth_service.dart';
 import 'package:tracko/di/di.dart';
 
 class ApiClient {
@@ -17,6 +18,10 @@ class ApiClient {
   final _storage = const FlutterSecureStorage();
   static bool _isAutoSigningOut = false;
   static bool _suppressAuthHeader = false;
+
+  static const _renewedFlag = 'tokenRenewed';
+  static const _loginPaths = {ApiConfig.authLogin, ApiConfig.authLoginBasic};
+  Future<bool>? _renewal;
 
   Future<String?> _readToken() async {
     if (kIsWeb) {
@@ -33,6 +38,34 @@ class ApiClient {
       return;
     }
     await _storage.write(key: 'jwt_token', value: token);
+  }
+
+  /// Gets a new access token after a 401. Requests that fail together share one
+  /// call, because the auth server accepts each refresh token only once.
+  ///
+  /// Returns whether to try the request again. Throws when the session may still
+  /// be good but no new token could be fetched now.
+  Future<bool> _renewToken(RequestOptions failed) =>
+      _renewal ??= _doRenewToken(failed).whenComplete(() {
+        _renewal = null;
+      });
+
+  Future<bool> _doRenewToken(RequestOptions failed) async {
+    final external = sl<ExternalAuthService>();
+    if (!await external.hasSession()) return false;
+
+    // An earlier 401 may have brought a new token while this request was on
+    // its way.
+    final current = await _readToken();
+    if (current != null &&
+        failed.headers['Authorization'] != 'Bearer $current') {
+      return true;
+    }
+
+    final token = await external.refresh();
+    if (token == null) return false;
+    await _writeToken(token);
+    return true;
   }
 
   static void resetAuthSuppression() {
@@ -56,7 +89,7 @@ class ApiClient {
       onRequest: (options, handler) async {
         AppLog.d(
             '[ApiClient] onRequest method=${options.method} uri=${options.baseUrl}${options.path} query=${options.queryParameters} suppressAuth=$_suppressAuthHeader');
-        if (_suppressAuthHeader) {
+        if (_suppressAuthHeader || options.path == ApiConfig.authConfig) {
           AppLog.d('[ApiClient] auth header suppressed for ${options.path}');
           handler.next(options);
           return;
@@ -80,6 +113,32 @@ class ApiClient {
       },
       onError: (DioException err, handler) async {
         final code = err.response?.statusCode;
+        final request = err.requestOptions;
+        if (request.path == ApiConfig.authConfig) {
+          // Older backends answer 401 here. That says nothing about the session.
+          handler.next(err);
+          return;
+        }
+        if (code == 401 &&
+            !_isAutoSigningOut &&
+            request.extra[_renewedFlag] != true &&
+            !_loginPaths.contains(request.path)) {
+          try {
+            if (await _renewToken(request)) {
+              AppLog.d('[ApiClient] token renewed; retrying ${request.path}');
+              request.extra[_renewedFlag] = true;
+              handler.resolve(await _dio.fetch<dynamic>(request));
+              return;
+            }
+          } on DioException catch (retryError) {
+            handler.next(retryError);
+            return;
+          } catch (_) {
+            AppLog.d('[ApiClient] token renewal failed; keeping the session');
+            handler.next(err);
+            return;
+          }
+        }
         if (code == 401 || code == 403) {
           AppLog.d(
               '[ApiClient] onError auth-failure code=$code path=${err.requestOptions.path} autoSigningOut=$_isAutoSigningOut');

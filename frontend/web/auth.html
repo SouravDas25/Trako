@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- Login callback: hands the redirect URL to flutter_web_auth_2 in the app's tab. -->
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Login complete</title>
+</head>
+<body>
+  <p>Login is complete. You can close this window if it does not close by itself.</p>
+  <script>
+    const message = {'flutter-web-auth-2': window.location.href};
+
+    if (window.opener) {
+      window.opener.postMessage(message, window.location.origin);
+    } else {
+      localStorage.setItem('flutter-web-auth-2', window.location.href);
+    }
+    window.close();
+  </script>
+</body>
+</html>

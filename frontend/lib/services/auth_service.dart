@@ -3,12 +3,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
+import 'external_auth_service.dart';
 
 class AuthService {
   final ApiClient _api;
+  final ExternalAuthService _external;
   final _storage = const FlutterSecureStorage();
 
-  AuthService({required ApiClient api}) : _api = api;
+  AuthService({required ApiClient api, required ExternalAuthService external})
+      : _api = api,
+        _external = external;
 
   Future<void> _writeToken(String token) async {
     if (kIsWeb) {
@@ -47,6 +51,7 @@ class AuthService {
     });
     final token = res['token'] ?? res['jwtToken'];
     if (token is String) {
+      await _external.clear();
       await _writeToken(token);
       ApiClient.resetAuthSuppression();
       return token;
@@ -67,6 +72,7 @@ class AuthService {
     );
     final token = res['token'] ?? res['jwtToken'];
     if (token is String) {
+      await _external.clear();
       await _writeToken(token);
       ApiClient.resetAuthSuppression();
       return token;
@@ -74,7 +80,27 @@ class AuthService {
     return null;
   }
 
+  /// Logs in through the external auth server. Returns null when the user
+  /// cancelled.
+  Future<String?> signInWithServer(ExternalAuthServer server) async {
+    final token = await _external.signIn(server);
+    if (token == null) return null;
+    await _writeToken(token);
+    ApiClient.resetAuthSuppression();
+    return token;
+  }
+
+  /// Whether an external login can still get a new access token.
+  Future<bool> hasServerSession() => _external.hasSession();
+
   Future<bool> isLoggedIn() async => (await _readToken()) != null;
-  Future<void> logout() async => _deleteToken();
+  Future<void> logout() async {
+    try {
+      await _external.clear();
+    } finally {
+      await _deleteToken();
+    }
+  }
+
   Future<String?> getToken() async => _readToken();
 }
