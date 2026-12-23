@@ -3,6 +3,7 @@ import 'package:tracko/services/api_client.dart';
 import 'package:tracko/services/auth_service.dart';
 import 'package:tracko/services/budget_service.dart';
 import 'package:tracko/services/exchange_rate_service.dart';
+import 'package:tracko/services/external_auth_service.dart';
 import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/analytics_repository.dart';
@@ -24,8 +25,10 @@ Future<void> setupDI() async {
   }
 
   sl.registerLazySingleton<ApiClient>(() => ApiClient());
-  sl.registerLazySingleton<AuthService>(
-      () => AuthService(api: sl<ApiClient>()));
+  sl.registerLazySingleton<ExternalAuthService>(
+      () => ExternalAuthService(api: sl<ApiClient>()));
+  sl.registerLazySingleton<AuthService>(() => AuthService(
+      api: sl<ApiClient>(), external: sl<ExternalAuthService>()));
 
   sl.registerLazySingleton<BudgetService>(
       () => BudgetService(apiClient: sl<ApiClient>()));

@@ -29,7 +29,7 @@ Create the client with `POST /api/clients/create`. The admin UI has no field for
 - `isPublic`: `true`, and `requirePkce`: `true`.
 - `allowedScopes`: list every scope in `AUTH_EXTERNAL_SCOPES`. An empty value breaks login.
 - `allowedResources`: exactly the `AUTH_EXTERNAL_AUDIENCE` value, for example `https://tracko.example.com/api`.
-- Redirect URIs: the ones in `frontend/lib/config/external_auth_redirect.dart`. They must match exactly,
+- Redirect URIs: the ones listed in `frontend/README.md` for the platforms you use. They must match exactly,
   including the port. The allowed CORS origins are derived from them.
 
 `allowedScopes` and `allowedResources` cannot be changed afterwards, so check them before you create the client.
