@@ -1,10 +1,7 @@
 package com.trako.filters;
 
-import com.trako.services.JwtUserDetailsService;
+import com.trako.auth.TokenVerifier;
 import com.trako.services.UserService;
-import com.trako.util.JwtTokenUtil;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,14 +19,16 @@ import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * JWT Authentication Filter that processes incoming HTTP requests to validate JWT tokens.
  * <p>
  * This filter intercepts every request (except OPTIONS pre-flight requests) to:
  * 1. Extract JWT token from Authorization header (Bearer format)
- * 2. Validate the token and extract username
- * 3. Load user details and authenticate the user in Spring Security context
+ * 2. Ask each active {@link TokenVerifier} which user the token belongs to
+ * 3. Authenticate that user in the Spring Security context
  * 4. Reject unauthenticated requests to protected endpoints with HTTP 401
  * <p>
  * Whitelisted public endpoints (login, health, Swagger UI, H2 console) are allowed
@@ -44,6 +43,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     private static final String[] WHITE_LIST_API = {
             "/api/oauth/token",
             "/api/login",
+            "/api/auth/config",
             "/api/health",
             "/h2-console/**",
             "/v3/api-docs/**",
@@ -54,22 +54,17 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
     /**
-     * JWT utility for token validation and username extraction
+     * Active token verifiers, in the order they are tried. Optional, so that a setup without any
+     * fails with the message from {@link com.trako.auth.AuthProperties} instead of a missing bean.
      */
-    @Autowired
-    private JwtTokenUtil jwtTokenUtil;
+    @Autowired(required = false)
+    private List<TokenVerifier> tokenVerifiers = List.of();
 
     /**
      * User service for user-related operations (currently unused but kept for future functionality)
      */
     @Autowired
     private UserService userService;
-
-    /**
-     * Custom user details service for loading user-specific data
-     */
-    @Autowired
-    private JwtUserDetailsService jwtUserDetailsService;
 
     /**
      * Determines whether the filter should be skipped for certain requests.
@@ -107,16 +102,24 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
+    private Optional<UserDetails> verify(String jwtToken) {
+        for (TokenVerifier verifier : tokenVerifiers) {
+            Optional<UserDetails> user = verifier.verify(jwtToken);
+            if (user.isPresent()) {
+                return user;
+            }
+        }
+        return Optional.empty();
+    }
+
     /**
      * Core filter method that processes each incoming HTTP request for JWT authentication.
      * <p>
      * This method implements the JWT authentication flow:
      * 1. Extracts JWT token from Authorization header (Bearer format)
-     * 2. Validates the token and extracts username
-     * 3. Loads user details from the database
-     * 4. Validates token against user details
-     * 5. Sets authentication in Spring Security context if valid
-     * 6. Rejects unauthenticated requests to protected endpoints with HTTP 401
+     * 2. Validates the token and loads its user through the active verifiers
+     * 3. Sets authentication in Spring Security context if valid
+     * 4. Rejects unauthenticated requests to protected endpoints with HTTP 401
      * <p>
      * Whitelisted endpoints (login, health, Swagger, H2 console) are allowed
      * without authentication. All other endpoints require a valid JWT token.
@@ -136,7 +139,6 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             // Extract Authorization header containing the JWT token
             final String requestTokenHeader = httpServletRequest.getHeader("Authorization");
 
-            String username = null;
             String jwtToken = null;
 
             // JWT Token is expected in the format "Bearer <token>"
@@ -149,38 +151,21 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                     filterChain.doFilter(httpServletRequest, httpServletResponse);
                     return;
                 }
-
-                // Attempt to extract username from the JWT token
-                try {
-                    username = jwtTokenUtil.getUserNameFromToken(jwtToken);
-                    logger.info("JwtRequestFilter: Username from token: " + username);
-                } catch (IllegalArgumentException e) {
-                    logger.error("JwtRequestFilter: Unable to get JWT Token", e);
-                } catch (ExpiredJwtException e) {
-                    logger.warn("JwtRequestFilter: JWT Token has expired", e);
-                } catch (JwtException e) {
-                    logger.error("JwtRequestFilter: Invalid JWT Token", e);
-                }
             } else {
                 logger.info("JwtRequestFilter: No Bearer token found in Authorization header");
             }
 
             // Validate token and set authentication if user is not already authenticated
-            // Only proceed if we have a username and either:
+            // Only proceed if we have a token and either:
             // - No authentication exists in security context, OR
             // - Current authentication is anonymous (not logged in)
-            if (username != null && (SecurityContextHolder.getContext().getAuthentication() == null
+            if (jwtToken != null && (SecurityContextHolder.getContext().getAuthentication() == null
                     || SecurityContextHolder.getContext().getAuthentication() instanceof AnonymousAuthenticationToken)) {
 
-                logger.info("JwtRequestFilter: Loading details for user: " + username);
-                // Load user details from a database using the username from token
-                UserDetails userDetails = jwtUserDetailsService.loadUserByUsername(username);
-
-                // Validate the JWT token against the loaded user details
-                // This checks token expiration, signature, and user validity
-                boolean isValid = jwtTokenUtil.validateToken(jwtToken, userDetails);
-                if (isValid) {
-                    logger.info("JwtRequestFilter: Token is valid. Setting authentication.");
+                Optional<UserDetails> verifiedUser = verify(jwtToken);
+                if (verifiedUser.isPresent()) {
+                    UserDetails userDetails = verifiedUser.get();
+                    logger.info("JwtRequestFilter: Token is valid for user: " + userDetails.getUsername() + ". Setting authentication.");
 
                     // Create authentication token with user details and authorities
                     UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken = new UsernamePasswordAuthenticationToken(
@@ -194,11 +179,11 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                     // This marks the user as authenticated for the current request
                     SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
                 } else {
-                    logger.warn("JwtRequestFilter: Token validation failed for user: " + username);
+                    logger.warn("JwtRequestFilter: No verifier accepted the token");
                 }
             } else {
                 // Log if user is already authenticated (useful for debugging)
-                if (username != null) {
+                if (jwtToken != null) {
                     logger.info("JwtRequestFilter: SecurityContext already has authentication: " + SecurityContextHolder.getContext().getAuthentication());
                 }
             }

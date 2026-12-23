@@ -32,3 +32,8 @@ containers:
       SPRING_DATASOURCE_USERNAME: trako-db
       SPRING_DATASOURCE_PASSWORD: change_me_to_a_strong_password
       JWT_SECRET: change_me_to_a_strong_secret
+      # External login, see docs/external-auth.md
+      # AUTH_EXTERNAL_ISSUER: https://auth.example.com/tenant.example.com
+      # AUTH_EXTERNAL_AUDIENCE: https://tracko.example.com/api
+      # AUTH_EXTERNAL_CLIENT_ID: change_me_to_the_client_uuid
+      # LOCAL_LOGIN_ENABLED: "false"

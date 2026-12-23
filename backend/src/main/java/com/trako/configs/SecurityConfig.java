@@ -33,6 +33,7 @@ public class SecurityConfig {
     private static final String[] WHITE_LIST_API = {
             "/api/oauth/token",
             "/api/login",
+            "/api/auth/config",
             "/api/health",
             "/h2-console/**",
             // OpenAPI / Swagger UI (dev/test only)
@@ -44,6 +45,7 @@ public class SecurityConfig {
     private static final String[] WHITE_LIST_API_PROD = {
             "/api/oauth/token",
             "/api/login",
+            "/api/auth/config",
             "/api/health"
     };
 

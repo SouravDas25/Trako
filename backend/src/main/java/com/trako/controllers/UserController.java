@@ -1,8 +1,10 @@
 package com.trako.controllers;
 
 import com.trako.entities.User;
+import com.trako.models.request.UserIdentityRequest;
 import com.trako.models.request.UserProfileUpdateRequest;
 import com.trako.models.request.UserSaveRequest;
+import com.trako.services.UserIdentityService;
 import com.trako.services.UserService;
 import com.trako.util.Response;
 import jakarta.validation.Valid;
@@ -34,6 +36,9 @@ public class UserController {
 
     @Autowired
     UserService userService;
+
+    @Autowired
+    UserIdentityService userIdentityService;
 
     @Operation(summary = "List users (admin) or get a user by ID")
     @ApiResponse(responseCode = "200", content = @Content(array = @ArraySchema(schema = @Schema(implementation = User.class))))
@@ -89,6 +94,33 @@ public class UserController {
 
         log.info("Admin {} created user: {}", current.getId(), id);
         return Response.ok(id, "User Created Successfully.");
+    }
+
+    @Operation(summary = "Link a user to a login on the external auth server (admin only)")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(type = "string", description = "User ID")))
+    @PostMapping(value = "/{id}/identities")
+    ResponseEntity<?> linkIdentity(@PathVariable String id, @Valid @RequestBody UserIdentityRequest request) {
+        User current = userService.loggedInUser();
+
+        if (!current.isAdmin()) {
+            log.warn("Non-admin user {} attempted to link an external login to user {}", current.getId(), id);
+            return Response.unauthorized();
+        }
+        if (!userIdentityService.isExternalLoginConfigured()) {
+            return Response.badRequest("No external auth server is configured");
+        }
+        if (userService.findById(id) == null) {
+            return Response.notFound("User not found");
+        }
+        if (!userIdentityService.link(id, request.getSubject())) {
+            log.warn("Admin {} could not link subject {} to user {}: it is linked to another user",
+                    current.getId(), request.getSubject(), id);
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(com.trako.models.responses.ApiResponse.make(null, "This login is linked to another user"));
+        }
+
+        log.info("Admin {} linked external subject {} to user {}", current.getId(), request.getSubject(), id);
+        return Response.ok(id, "Login linked successfully.");
     }
 
     @Operation(summary = "Update the current user's profile")
