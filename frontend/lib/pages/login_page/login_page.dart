@@ -238,8 +238,8 @@ class _LoginPage extends State<LoginForm> {
           ),
         ),
         onPressed: enabled ? () => _signInWithBrowser(server) : null,
-        icon: const Icon(Icons.open_in_browser),
-        label: Text(reopen ? 'Open sign-in page again' : 'Sign in with browser'),
+        icon: const Icon(Icons.login),
+        label: const Text('Sign in with SSO'),
       ),
     );
   }
