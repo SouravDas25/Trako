@@ -9,6 +9,7 @@ import com.nimbusds.jwt.JWTParser;
 import com.trako.entities.User;
 import com.trako.repositories.UserIdentityRepository;
 import com.trako.repositories.UsersRepository;
+import com.trako.services.ExternalUserOnboardingService;
 import com.trako.services.JwtUserDetailsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +18,7 @@ import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -30,6 +32,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.text.ParseException;
@@ -42,8 +45,8 @@ import java.util.Optional;
 /**
  * Accepts access tokens from the configured OAuth 2.1 / OIDC auth server.
  * <p>
- * A token only maps to a user through a row in {@code user_identities}. Email and phone claims are
- * never used, because the auth server does not promise that they are verified or stay the same.
+ * A token maps to a user through a row in {@code user_identities}. If there is none yet, this is a
+ * first login, and {@link ExternalUserOnboardingService} finds or creates the user.
  * <p>
  * Runs before {@link LocalTokenVerifier}: tokens from other issuers are recognised without any
  * network call, while the local verifier would log an error for every external token it is given.
@@ -65,17 +68,23 @@ public class ExternalTokenVerifier implements TokenVerifier {
     private final UserIdentityRepository userIdentityRepository;
     private final UsersRepository usersRepository;
     private final JwtUserDetailsService jwtUserDetailsService;
+    private final ExternalUserInfoClient userInfoClient;
+    private final ExternalUserOnboardingService onboardingService;
 
     public ExternalTokenVerifier(AuthProperties authProperties,
                                  UserIdentityRepository userIdentityRepository,
                                  UsersRepository usersRepository,
-                                 JwtUserDetailsService jwtUserDetailsService) {
+                                 JwtUserDetailsService jwtUserDetailsService,
+                                 ExternalUserInfoClient userInfoClient,
+                                 ExternalUserOnboardingService onboardingService) {
         AuthProperties.External settings = authProperties.getExternal();
         this.issuer = settings.getIssuer();
         this.jwtDecoder = createDecoder(settings);
         this.userIdentityRepository = userIdentityRepository;
         this.usersRepository = usersRepository;
         this.jwtUserDetailsService = jwtUserDetailsService;
+        this.userInfoClient = userInfoClient;
+        this.onboardingService = onboardingService;
     }
 
     @Override
@@ -101,12 +110,43 @@ public class ExternalTokenVerifier implements TokenVerifier {
             return Optional.empty();
         }
 
-        Optional<User> user = userIdentityRepository.findByIssuerAndSubject(issuer, subject)
-                .flatMap(identity -> usersRepository.findById(identity.getUserId()));
+        Optional<User> user = findLinkedUser(subject);
         if (user.isEmpty()) {
-            log.warn("Valid external token, but no Tracko user is linked to it: issuer={} subject={}", issuer, subject);
+            user = onboard(token, subject);
         }
         return user.map(jwtUserDetailsService::toUserDetails);
+    }
+
+    private Optional<User> findLinkedUser(String subject) {
+        return userIdentityRepository.findByIssuerAndSubject(issuer, subject)
+                .flatMap(identity -> usersRepository.findById(identity.getUserId()));
+    }
+
+    private Optional<User> onboard(String token, String subject) {
+        ExternalUserInfoClient.UserInfo userInfo;
+        try {
+            userInfo = userInfoClient.fetch(token);
+        } catch (RestClientException e) {
+            log.warn("First external login refused: no user information for subject={}: {}",
+                    subject, NestedExceptionUtils.getMostSpecificCause(e).toString());
+            return Optional.empty();
+        }
+        // OpenID Connect Core, section 5.3.2: an answer about anyone else must not be used.
+        if (!subject.equals(userInfo.subject())) {
+            log.warn("First external login refused: the user information is not about subject={}", subject);
+            return Optional.empty();
+        }
+        if (userInfo.email() == null) {
+            log.warn("First external login refused: no verified email address for subject={}. "
+                    + "Is the client allowed to use the email scope?", subject);
+            return Optional.empty();
+        }
+        try {
+            return onboardingService.onboard(issuer, subject, userInfo.email(), userInfo.name());
+        } catch (DataIntegrityViolationException e) {
+            // Another request of the same first login was faster.
+            return findLinkedUser(subject);
+        }
     }
 
     /**

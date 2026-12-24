@@ -3,7 +3,6 @@ package com.trako.entities;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
@@ -22,7 +21,9 @@ public class User extends AbstractBaseEntity {
     @Column(name = "name")
     private String name;
 
-    @NotNull
+    /**
+     * Empty for users who were created by their first login through the external auth server.
+     */
     @Column(name = "phone_no", unique = true)
     private String phoneNo;
 

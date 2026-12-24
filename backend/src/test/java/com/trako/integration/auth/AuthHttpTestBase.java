@@ -47,7 +47,7 @@ abstract class AuthHttpTestBase {
     protected TrackoClient tracko;
     protected String adminToken;
 
-    protected record TestUser(String id, String phoneNo) {
+    protected record TestUser(String id, String phoneNo, String email) {
     }
 
     @BeforeEach
@@ -63,16 +63,21 @@ abstract class AuthHttpTestBase {
 
     protected TestUser createUser() throws Exception {
         String phoneNo = String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L));
+        String email = "auth_" + UUID.randomUUID() + "@example.com";
         Reply created = tracko.post("/api/user/create", adminToken, Map.of(
                 "name", "Auth Test User",
                 "phoneNo", phoneNo,
-                "email", "auth_" + UUID.randomUUID() + "@example.com",
+                "email", email,
                 "password", PASSWORD,
                 "isShadow", 0));
         assertEquals(200, created.status());
         String id = created.result().asText();
-        createdUserIds.add(id);
-        return new TestUser(id, phoneNo);
+        deleteAfterwards(id);
+        return new TestUser(id, phoneNo, email);
+    }
+
+    protected void deleteAfterwards(String userId) {
+        createdUserIds.add(userId);
     }
 
     protected Reply link(TestUser user, String subject) throws Exception {

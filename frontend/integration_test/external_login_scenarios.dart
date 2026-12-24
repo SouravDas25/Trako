@@ -227,14 +227,23 @@ void externalLoginScenarios() {
       expect(await _storedToken(), isNull);
     });
 
-    testWidgets('an account without a Tracko user is told so',
+    testWidgets('the first login of a new user opens a new account',
         (WidgetTester tester) async {
-      await _AuthServer.set({'subject': 'not-linked'});
+      await _AuthServer.set({'subject': 'new-user'});
+      await _logInWithBrowser(tester);
+
+      expect((await sl<UserRepository>().getMe()).email, 'new-user@example.com');
+      expect(await sl<AccountRepository>().getAllAccounts(), isEmpty);
+    });
+
+    testWidgets('an account with an unverified email is refused',
+        (WidgetTester tester) async {
+      await _AuthServer.set({'subject': 'unverified-user'});
       await _bootToLogin(tester);
       await _pressBrowserLogin(tester);
 
       await waitFor(tester,
-          find.text('This account is not linked to a Tracko user.'));
+          find.textContaining('Tracko could not open an account'));
       expect(_homeFinder, findsNothing);
       expect(await _storedToken(), isNull);
     });

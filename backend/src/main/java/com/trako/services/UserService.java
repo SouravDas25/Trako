@@ -60,10 +60,11 @@ public class UserService {
 
     public User loggedInUser() throws UserNotLoggedInException {
         Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        String phoneNo = null;
         if (principal instanceof UserDetails) {
-            phoneNo = ((UserDetails) principal).getUsername();
-            return findByPhoneNo(phoneNo);
+            // The phone number, or the email address of a user without one. See JwtUserDetailsService.
+            String username = ((UserDetails) principal).getUsername();
+            User user = usersRepository.findByPhoneNo(username);
+            return user != null ? user : usersRepository.findByEmail(username);
         } else {
             throw new UserNotLoggedInException();
         }

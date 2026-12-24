@@ -87,7 +87,7 @@ public class AuthProperties implements InitializingBean {
         /**
          * Scopes that Tracko's own apps request, separated by spaces.
          */
-        private String scopes = "openid offline_access";
+        private String scopes = "openid email profile offline_access";
 
         /**
          * How long the auth server's signing keys are kept before they are fetched again.

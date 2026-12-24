@@ -200,7 +200,8 @@ class _LoginPage extends State<LoginForm> {
       final status = e is DioException ? e.response?.statusCode : null;
       if (status == 401 || status == 403) {
         await sl<SessionService>().logout();
-        _showError('This account is not linked to a Tracko user.');
+        _showError(
+            'Tracko could not open an account for this sign-in. Please ask your administrator.');
       } else {
         _showError(_friendlyError(e));
       }
@@ -237,8 +238,8 @@ class _LoginPage extends State<LoginForm> {
           ),
         ),
         onPressed: enabled ? () => _signInWithBrowser(server) : null,
-        icon: const Icon(Icons.open_in_browser),
-        label: Text(reopen ? 'Open sign-in page again' : 'Sign in with browser'),
+        icon: const Icon(Icons.login),
+        label: const Text('Sign in with SSO'),
       ),
     );
   }

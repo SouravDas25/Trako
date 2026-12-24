@@ -146,7 +146,7 @@ public class ExternalAuthIntegrationTest extends ExternalAuthHttpTestBase {
     }
 
     @Test
-    public void validTokenWithoutALinkIsRejected() throws Exception {
+    public void validTokenWithoutALinkOrUserInfoIsRejected() throws Exception {
         assertRejected(tracko, AUTH_SERVER.accessToken(UUID.randomUUID().toString()));
         // The auth server uses this subject for machine tokens.
         assertRejected(tracko, AUTH_SERVER.accessToken("oauth"));
@@ -167,7 +167,7 @@ public class ExternalAuthIntegrationTest extends ExternalAuthHttpTestBase {
                         "issuer", AUTH_SERVER.issuer(),
                         "clientId", StubAuthServer.CLIENT_ID,
                         "resource", StubAuthServer.RESOURCE,
-                        "scopes", List.of("openid", "offline_access")))), config.result());
+                        "scopes", List.of("openid", "email", "profile", "offline_access")))), config.result());
     }
 
     @Test
@@ -184,7 +184,7 @@ public class ExternalAuthIntegrationTest extends ExternalAuthHttpTestBase {
 
     @Test
     public void linkingAnUnknownUserIsNotFound() throws Exception {
-        TestUser unknown = new TestUser(UUID.randomUUID().toString(), null);
+        TestUser unknown = new TestUser(UUID.randomUUID().toString(), null, null);
         assertEquals(404, link(unknown, UUID.randomUUID().toString()).status());
     }
 
