@@ -56,6 +56,7 @@ class _LoginPage extends State<LoginForm> {
   bool _obscurePassword = true;
   bool _checkingExistingSession = false;
   bool _waitingForBrowser = false;
+  bool _finishingLogin = false;
   LoginOptions _options = LoginOptions.passwordOnly;
 
   @override
@@ -186,11 +187,18 @@ class _LoginPage extends State<LoginForm> {
     }
 
     setState(() => _waitingForBrowser = true);
+    var loggedIn = false;
     try {
-      final token = await sl<AuthService>().signInWithServer(server);
+      final token = await sl<AuthService>().signInWithServer(
+        server,
+        onReturn: () {
+          if (mounted) setState(() => _finishingLogin = true);
+        },
+      );
       if (token == null) return;
       await sl<SessionService>().fetchMe(forceRefresh: true);
       if (!mounted) return;
+      loggedIn = true;
       Navigator.pushReplacementNamed(context, '/home');
     } on ExternalAuthException catch (e) {
       _showError(e.message);
@@ -206,7 +214,13 @@ class _LoginPage extends State<LoginForm> {
         _showError(_friendlyError(e));
       }
     } finally {
-      if (mounted) setState(() => _waitingForBrowser = false);
+      if (mounted) {
+        setState(() {
+          _waitingForBrowser = false;
+          // Stays until the home page covers it, so the form does not flash up.
+          _finishingLogin = loggedIn;
+        });
+      }
     }
   }
 
@@ -244,8 +258,26 @@ class _LoginPage extends State<LoginForm> {
     );
   }
 
+  Widget _loggingIn() {
+    return const Padding(
+      padding: EdgeInsets.only(top: 20),
+      child: Column(
+        children: [
+          CircularProgressIndicator(color: Colors.teal),
+          SizedBox(height: 24),
+          Text(
+            'Logging you in…',
+            key: Key('login_finishing'),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_finishingLogin) return _loggingIn();
     final external = _options.external;
     return Form(
       key: _formKey,

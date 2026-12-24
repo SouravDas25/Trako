@@ -124,6 +124,7 @@ void externalLoginScenarios() {
           'subject': 'e2e-user',
           'token_failure': null,
           'refresh_delay': 0,
+          'login_delay': 0,
         }));
 
     testWidgets('browser login shows the linked user, and sign-out ends it',
@@ -153,6 +154,31 @@ void externalLoginScenarios() {
       await waitFor(tester, _browserLoginFinder);
       expect(await _storedToken(), isNull);
       expect(await _AuthServer.openSessions(), 0);
+    });
+
+    testWidgets('shows that it is logging in after the login page',
+        (WidgetTester tester) async {
+      final loader = find.byKey(const Key('login_finishing'));
+      await _bootToLogin(tester);
+      await _AuthServer.set({'login_delay': 2});
+      await _pressBrowserLogin(tester);
+
+      await waitFor(tester, loader);
+      expect(find.byKey(const Key('login_password')), findsNothing);
+      await waitFor(tester, _homeFinder);
+      await _waitForQuietNetwork(tester);
+    });
+
+    testWidgets('a login that fails after the login page brings the form back',
+        (WidgetTester tester) async {
+      await _bootToLogin(tester);
+      await _AuthServer.set({
+        'login_delay': 2,
+        'token_failure': {'status': 400, 'error': 'server_error'},
+      });
+      await _pressBrowserLogin(tester);
+      await waitFor(tester, find.byKey(const Key('login_finishing')));
+      await waitFor(tester, find.byKey(const Key('login_password')));
     });
 
     testWidgets('sign-out does not wait long for the auth server',

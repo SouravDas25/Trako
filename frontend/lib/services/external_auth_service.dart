@@ -102,8 +102,10 @@ class ExternalAuthService {
     }
   }
 
-  /// Returns an access token, or null when the user cancelled.
-  Future<String?> signIn(ExternalAuthServer server) async {
+  /// Returns an access token, or null when the user cancelled. Calls [onReturn]
+  /// when the user is back from the login page and the rest happens by itself.
+  Future<String?> signIn(ExternalAuthServer server,
+      {void Function()? onReturn}) async {
     final generation = _generation;
     try {
       final endpoints = await _discover(server.issuer);
@@ -125,6 +127,7 @@ class ExternalAuthService {
         'resource': server.resource,
       }));
       if (callback == null || generation != _generation) return null;
+      onReturn?.call();
 
       // Checks state, then exchanges the code.
       final client = await grant

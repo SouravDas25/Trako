@@ -58,6 +58,7 @@ class AuthServer:
         self.subject = SUBJECT
         self.token_failure = None  # {"status": ..., "error": ...}
         self.refresh_delay = 0
+        self.login_delay = 0
 
     def start(self):
         handler = type("Handler", (_Handler,), {"auth": self})
@@ -190,6 +191,7 @@ class AuthServer:
         self.subject = settings.get("subject", self.subject)
         self.token_failure = settings.get("token_failure", self.token_failure)
         self.refresh_delay = settings.get("refresh_delay", self.refresh_delay)
+        self.login_delay = settings.get("login_delay", self.login_delay)
         if settings.get("revoke_sessions"):
             for session in self.sessions.values():
                 session["revoked"] = True
@@ -248,6 +250,8 @@ class _Handler(BaseHTTPRequestHandler):
             if form.get("grant_type") == "refresh_token":
                 # The token is already used up here, so a second refresh in this time is a reuse.
                 time.sleep(self.auth.refresh_delay)
+            else:
+                time.sleep(self.auth.login_delay)
             self._send(status, reply, allow_origin=self._app_origin())
         elif path == f"{ISSUER_PATH}/revoke":
             try:

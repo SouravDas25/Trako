@@ -82,8 +82,9 @@ class AuthService {
 
   /// Logs in through the external auth server. Returns null when the user
   /// cancelled.
-  Future<String?> signInWithServer(ExternalAuthServer server) async {
-    final token = await _external.signIn(server);
+  Future<String?> signInWithServer(ExternalAuthServer server,
+      {void Function()? onReturn}) async {
+    final token = await _external.signIn(server, onReturn: onReturn);
     if (token == null) return null;
     await _writeToken(token);
     ApiClient.resetAuthSuppression();
