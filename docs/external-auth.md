@@ -45,6 +45,9 @@ Also note:
   accepted algorithms are read once. Normal key rotation needs no restart.
 - **Redirect support:** custom-scheme and `http://localhost` redirect URIs need a recent version of the auth server.
 - **Membership:** every Tracko user must be a member of, or subscribed to, the client's tenant.
+- **Logout on web:** logging out also revokes the refresh token, at `revoke` next to the token endpoint. The web app
+  can only do that if the auth server answers CORS preflight requests there. Otherwise the refresh token stays valid
+  until it expires. Mobile and desktop are not affected.
 
 ## Link a user
 
