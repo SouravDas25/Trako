@@ -167,14 +167,17 @@ void externalLoginScenarios() {
       expect(find.byKey(const Key('login_password')), findsNothing);
       await waitFor(tester, _homeFinder);
       await _waitForQuietNetwork(tester);
+    });
 
-      // A failed login brings the form back.
+    testWidgets('a login that fails after the login page brings the form back',
+        (WidgetTester tester) async {
       await _bootToLogin(tester);
       await _AuthServer.set({
+        'login_delay': 2,
         'token_failure': {'status': 400, 'error': 'server_error'},
       });
       await _pressBrowserLogin(tester);
-      await waitFor(tester, loader);
+      await waitFor(tester, find.byKey(const Key('login_finishing')));
       await waitFor(tester, find.byKey(const Key('login_password')));
     });
 
