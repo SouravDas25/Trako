@@ -10,6 +10,7 @@ import 'package:tracko/repositories/category_repository.dart';
 import 'package:tracko/repositories/user_repository.dart';
 import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/api_client.dart';
+import 'package:tracko/services/auth_service.dart';
 
 import 'app_test.dart' show seedEmail, waitFor;
 
@@ -37,6 +38,10 @@ class _AuthServer {
 
   static Future<int> refreshRequests() async =>
       (await _status())['refresh_requests'] as int;
+
+  /// Logins whose refresh token still works.
+  static Future<int> openSessions() async =>
+      (await _status())['open_sessions'] as int;
 
   static Future<String> expiredAccessToken() async =>
       (await _status())['expired_access_token'] as String;
@@ -127,6 +132,7 @@ void externalLoginScenarios() {
       expect(find.byKey(const Key('login_password')), findsOneWidget);
       await _pressBrowserLogin(tester);
       await waitFor(tester, _homeFinder);
+      expect(await _AuthServer.openSessions(), 1);
 
       await tester.tap(find.byTooltip('Settings'));
       await waitFor(tester, find.text(seedEmail));
@@ -146,6 +152,21 @@ void externalLoginScenarios() {
       await tester.tap(signOut);
       await waitFor(tester, _browserLoginFinder);
       expect(await _storedToken(), isNull);
+      expect(await _AuthServer.openSessions(), 0);
+    });
+
+    testWidgets('sign-out does not wait long for the auth server',
+        (WidgetTester tester) async {
+      await _logInWithBrowser(tester);
+      await _AuthServer.set({'refresh_delay': 15});
+
+      final watch = Stopwatch()..start();
+      await sl<SessionService>().logout();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(await _storedToken(), isNull);
+      expect(await sl<AuthService>().hasServerSession(), isFalse);
+
+      await _AuthServer.set({'revoke_sessions': true});
     });
 
     testWidgets('requests that expire together share one refresh',

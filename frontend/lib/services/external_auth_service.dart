@@ -210,6 +210,31 @@ class ExternalAuthService {
     return body['access_token'] as String;
   }
 
+  /// Logs out: ends the login on the auth server, then forgets it here. When the
+  /// auth server does not answer, only the second part happens.
+  Future<void> signOut() async {
+    try {
+      await _endLoginOnServer().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // The refresh token stays valid there until it expires.
+    }
+    await clear();
+  }
+
+  /// Revokes the refresh token, and with it every older one of this login.
+  Future<void> _endLoginOnServer() async {
+    // The auth server asks for a valid access token here, and the current one
+    // may have expired.
+    final accessToken = await refresh();
+    final session = _session;
+    if (accessToken == null || session == null) return;
+    await _http.post(
+      session.tokenEndpoint.resolve('revoke'),
+      headers: {'Authorization': 'Bearer $accessToken'},
+      body: {'token': session.refreshToken},
+    );
+  }
+
   Future<void> clear() async {
     _generation++;
     _session = null;

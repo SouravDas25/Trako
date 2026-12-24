@@ -96,7 +96,7 @@ class AuthService {
   Future<bool> isLoggedIn() async => (await _readToken()) != null;
   Future<void> logout() async {
     try {
-      await _external.clear();
+      await _external.signOut();
     } finally {
       await _deleteToken();
     }
