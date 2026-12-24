@@ -27,6 +27,12 @@ ISSUER = f"http://localhost:{PORT}{ISSUER_PATH}"
 AUDIENCE = "https://tracko.example/api"
 CLIENT_ID = "tracko-e2e"
 SUBJECT = "e2e-user"
+# subject -> (email, whether it is verified). Tracko asks for this at the first login.
+USERS = {
+    SUBJECT: ("user@example.com", True),
+    "new-user": ("new-user@example.com", True),
+    "unverified-user": ("unverified@example.com", False),
+}
 ACCESS_TOKEN_SECONDS = 300
 KEY_ID = "e2e"
 
@@ -73,6 +79,7 @@ class AuthServer:
             "authorization_endpoint": f"{ISSUER}/authorize",
             "token_endpoint": f"{ISSUER}/token",
             "jwks_uri": f"{ISSUER}/jwks",
+            "userinfo_endpoint": f"{ISSUER}/userinfo",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
@@ -93,7 +100,8 @@ class AuthServer:
         self.check(params.get("code_challenge_method") == "S256" and bool(params.get("code_challenge")),
                    "invalid_request", "authorize: no S256 code challenge")
         self.check(params.get("resource") == AUDIENCE, "invalid_target", "authorize: wrong resource")
-        self.check("openid" in params.get("scope", "").split(), "invalid_scope", "authorize: no openid scope")
+        self.check({"openid", "email"} <= set(params.get("scope", "").split()), "invalid_scope",
+                   "authorize: no openid or email scope")
 
         code = secrets.token_urlsafe(24)
         self.codes[code] = {**params, "subject": self.subject}
@@ -142,6 +150,15 @@ class AuthServer:
         session = self.sessions.get(form.get("token"))
         self.check(session is not None, "invalid_request", "revoke: unknown refresh token")
         session["revoked"] = True
+
+    def userinfo(self, authorization: str) -> dict:
+        try:
+            claims = jwt.decode(authorization.removeprefix("Bearer "), self.key.public_key(), algorithms=["RS256"],
+                                issuer=ISSUER, audience=AUDIENCE)
+        except jwt.PyJWTError:
+            raise OAuthError("invalid_token", 401)
+        email, verified = USERS[claims["sub"]]
+        return {"sub": claims["sub"], "name": "E2E User", "email": email, "email_verified": verified}
 
     def _issue(self, session: dict) -> dict:
         session["refresh_token"] = secrets.token_urlsafe(32)
@@ -204,6 +221,11 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(e.status, {"error": e.error})
                 else:
                     self._send(302, None, location=location)
+            elif url.path == f"{ISSUER_PATH}/userinfo":
+                try:
+                    self._send(200, self.auth.userinfo(self.headers.get("Authorization", "")))
+                except OAuthError as e:
+                    self._send(e.status, {"error": e.error})
             elif url.path == "/control":
                 self._send(200, self.auth.status(), allow_origin="*")
             else:

@@ -129,6 +129,12 @@ public class UserController {
     ResponseEntity<?> updateProfile(@Valid @RequestBody UserProfileUpdateRequest request) {
         User current = userService.loggedInUser();
 
+        // The first external login finds its user by email address, so nobody may claim another one here.
+        if (userIdentityService.isExternalLoginConfigured() && request.getEmail() != null
+                && !request.getEmail().equalsIgnoreCase(current.getEmail())) {
+            return Response.badRequest("The email address cannot be changed here");
+        }
+
         // Only allow updating own profile fields
         if (request.getName() != null) {
             current.setName(request.getName());

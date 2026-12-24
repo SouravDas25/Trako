@@ -3,8 +3,28 @@
 Tracko can accept access tokens from a separate auth server, next to its own password login. With none of
 the settings below, only password login exists.
 
-An external token is accepted when its signature, issuer, expiry and audience are right, and its subject is
-linked to a Tracko user. Users are never matched by email or phone.
+An external token is accepted when its signature, issuer, expiry and audience are right. Its issuer and subject
+decide which Tracko user it belongs to.
+
+## First login
+
+At the first login there is no link between the subject and a Tracko user yet. Tracko then asks the auth server's
+userinfo endpoint for the email address:
+
+| Email address | Result |
+|---|---|
+| Verified, and one Tracko user has it | That user is linked |
+| Verified, and no Tracko user has it | A new user is created and linked |
+| Not verified, or missing | Refused with 401 |
+| The Tracko user is already linked to another login | Refused with 401 |
+
+The email address is not used again after that, so changing it on either side does not change who is logged in.
+
+**Everyone who can get a token for Tracko gets an account.** The members of the client's tenant decide who that is.
+
+Users cannot change their own email address in Tracko while an external issuer is configured. Otherwise someone could
+enter another person's address and receive that person's first login. New users have no phone number or password, so
+they can only log in through the auth server.
 
 ## Settings
 
@@ -14,7 +34,7 @@ linked to a Tracko user. Users are never matched by email or phone.
 | `AUTH_EXTERNAL_ISSUER` | empty | Exact issuer of the auth server, for example `https://auth.example.com/tenant.example.com`. Setting it turns external login on. |
 | `AUTH_EXTERNAL_AUDIENCE` | empty | Value that must be in the token's `aud`. Required with an issuer. |
 | `AUTH_EXTERNAL_CLIENT_ID` | empty | Client id that the Tracko app uses. Required with an issuer. |
-| `AUTH_EXTERNAL_SCOPES` | `openid offline_access` | Scopes that the Tracko app requests, separated by spaces. |
+| `AUTH_EXTERNAL_SCOPES` | `openid email profile offline_access` | Scopes that the Tracko app requests, separated by spaces. |
 | `AUTH_EXTERNAL_JWKS_CACHE_TTL` | `1h` | How long the auth server's signing keys are cached. |
 
 Tracko refuses to start when an issuer is set without an audience or client id, or when password login is
@@ -28,6 +48,7 @@ Create the client with `POST /api/clients/create`. The admin UI has no field for
 
 - `isPublic`: `true`, and `requirePkce`: `true`.
 - `allowedScopes`: list every scope in `AUTH_EXTERNAL_SCOPES`. An empty value breaks login.
+  Without `email`, first logins are refused.
 - `allowedResources`: exactly the `AUTH_EXTERNAL_AUDIENCE` value, for example `https://tracko.example.com/api`.
 - Redirect URIs: the ones listed in `frontend/README.md` for the platforms you use. They must match exactly,
   including the port. The allowed CORS origins are derived from them.
@@ -49,16 +70,14 @@ Also note:
   can only do that if the auth server answers CORS preflight requests there. Otherwise the refresh token stays valid
   until it expires. Mobile and desktop are not affected.
 
-## Link a user
+## Link a user by hand
 
-Do this for every user, including your own admin account, before you turn password login off. It needs an admin
-account (`is_admin = 1` in the `users` table).
+This is only needed when the first login cannot do it, for example because the email addresses differ. It needs an
+admin account (`is_admin = 1` in the `users` table).
 
-1. Log in to Tracko through the auth server once. It is refused, and the Tracko log shows the subject:
-
-   ```
-   Valid external token, but no Tracko user is linked to it: issuer=... subject=...
-   ```
+1. Find the user's subject: it is the user's id on the auth server. A refused first login also shows it in the Tracko
+   log, as `subject=...`. If the first login created a new user instead, delete that user's row from
+   `user_identities` first.
 
 2. Get an admin token, and find the user's id:
 

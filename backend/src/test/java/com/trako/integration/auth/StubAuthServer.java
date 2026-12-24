@@ -29,6 +29,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Stands in for the external auth server: serves OIDC discovery and the signing keys over HTTP, and
@@ -48,6 +49,10 @@ final class StubAuthServer {
     private final HttpServer server;
     private volatile List<RSAKey> keys = List.of(newKey(UUID.randomUUID().toString()));
     private volatile boolean online = true;
+    /**
+     * Answers of the userinfo endpoint, by access token.
+     */
+    private final Map<String, Map<String, Object>> userInfo = new ConcurrentHashMap<>();
 
     StubAuthServer() {
         try {
@@ -58,7 +63,18 @@ final class StubAuthServer {
         server.createContext(TENANT_PATH + "/.well-known/openid-configuration", exchange -> respond(exchange,
                 new ObjectMapper().writeValueAsString(Map.of(
                         "issuer", issuer(),
-                        "jwks_uri", issuer() + "/.well-known/jwks.json"))));
+                        "jwks_uri", issuer() + "/.well-known/jwks.json",
+                        "userinfo_endpoint", issuer() + "/userinfo"))));
+        server.createContext(TENANT_PATH + "/userinfo", exchange -> {
+            String header = exchange.getRequestHeaders().getFirst("Authorization");
+            Map<String, Object> claims = header == null ? null : userInfo.get(header.replaceFirst("^Bearer ", ""));
+            if (claims == null) {
+                exchange.sendResponseHeaders(401, -1);
+                exchange.close();
+                return;
+            }
+            respond(exchange, new ObjectMapper().writeValueAsString(claims));
+        });
         server.createContext(TENANT_PATH + "/.well-known/jwks.json", exchange -> respond(exchange,
                 new JWKSet(new ArrayList<JWK>(keys)).toString(true)));
         server.start();
@@ -95,12 +111,21 @@ final class StubAuthServer {
                 .notBeforeTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(600)))
                 .jwtID(UUID.randomUUID().toString())
-                .claim("scope", "openid offline_access")
+                .claim("scope", "openid email profile offline_access")
                 .claim("client_id", CLIENT_ID);
     }
 
     String accessToken(String subject) {
         return sign(accessTokenClaims(subject).build());
+    }
+
+    /**
+     * An access token whose user the userinfo endpoint describes with these claims.
+     */
+    String accessTokenWithUserInfo(String subject, Map<String, Object> claims) {
+        String token = accessToken(subject);
+        userInfo.put(token, claims);
+        return token;
     }
 
     String sign(JWTClaimsSet claims) {

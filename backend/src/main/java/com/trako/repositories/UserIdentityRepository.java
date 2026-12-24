@@ -10,4 +10,6 @@ import java.util.Optional;
 public interface UserIdentityRepository extends JpaRepository<UserIdentity, Long> {
 
     Optional<UserIdentity> findByIssuerAndSubject(String issuer, String subject);
+
+    boolean existsByIssuerAndUserId(String issuer, String userId);
 }
