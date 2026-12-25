@@ -217,7 +217,7 @@ class SearchState extends ChangeNotifier {
 
     // Cancel any in-flight request
     _cancelToken?.cancel();
-    _cancelToken = CancelToken();
+    final cancelToken = _cancelToken = CancelToken();
 
     if (reset) {
       _currentPage = 0;
@@ -234,11 +234,11 @@ class SearchState extends ChangeNotifier {
         query: _query,
         filters: _filters,
         page: _currentPage,
-        cancelToken: _cancelToken,
+        cancelToken: cancelToken,
       );
 
       // Check if request was cancelled while we were waiting
-      if (_cancelToken?.isCancelled ?? false) {
+      if (cancelToken.isCancelled) {
         return;
       }
 
@@ -259,8 +259,49 @@ class SearchState extends ChangeNotifier {
         _errorMessage = e.message;
       }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      // Otherwise a newer request is loading, or nothing listens any more.
+      if (!cancelToken.isCancelled) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Loads the same pages again after a change. The old results stay until the
+  /// new ones are there, so that the user keeps their place.
+  ///
+  /// Asks for each page on its own, because the backend ranks the results
+  /// within a page: one larger page would change their order.
+  Future<void> reload() async {
+    if (_results.isEmpty) return search();
+
+    _cancelToken?.cancel();
+    final cancelToken = _cancelToken = CancelToken();
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final pages = await Future.wait([
+        for (var page = 0; page <= _currentPage; page++)
+          _repository.search(
+            query: _query,
+            filters: _filters,
+            page: page,
+            cancelToken: cancelToken,
+          ),
+      ]);
+      if (cancelToken.isCancelled) return;
+      _results = [for (final page in pages) ...page.results];
+      _hasMore = pages.last.hasNext;
+      _totalResults = pages.last.totalResults;
+      _errorMessage = null;
+    } on SearchException catch (e) {
+      if (e.type != SearchErrorType.cancelled) _errorMessage = e.message;
+    } finally {
+      if (!cancelToken.isCancelled) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
