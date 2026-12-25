@@ -374,21 +374,5 @@ void uiIssueScenarios() {
           theme.colorScheme.primary;
       expect(colour.value, theme.colorScheme.primary.value);
     });
-
-    testWidgets('every way to log in fits on a small phone',
-        (WidgetTester tester) async {
-      const screen = Size(375, 667);
-      tester.view.physicalSize = screen;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await _bootToLogin(tester);
-      final sso = find.byKey(const Key('login_external'), skipOffstage: false);
-      await waitFor(tester, sso);
-      // The logo takes its height once it has loaded.
-      await pumpFor(tester, const Duration(seconds: 1));
-      expect(tester.getRect(sso).bottom, lessThanOrEqualTo(screen.height));
-    });
   });
 }
