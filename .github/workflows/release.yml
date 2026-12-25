@@ -217,7 +217,7 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     with:
       version: ${{ needs.gate.outputs.tag }}
-      version_code: ${{ github.run_number }}
+      version_code: ${{ fromJSON(github.run_number) }}
       release_key: true
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
