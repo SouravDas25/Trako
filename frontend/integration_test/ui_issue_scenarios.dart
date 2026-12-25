@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:another_flushbar/flushbar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -94,6 +96,17 @@ Future<void> _expectExpenseMatchesApi(WidgetTester tester) async {
   );
 }
 
+/// Taps [finder] and returns the list that collects what the app then fails to
+/// catch. Such an error would otherwise end the test while its steps still run,
+/// which breaks the tests after it.
+Future<List<Object>> _tapCollectingErrors(
+    WidgetTester tester, Finder finder) async {
+  final errors = <Object>[];
+  await runZonedGuarded(
+      () => tester.tap(finder), (error, stack) => errors.add(error));
+  return errors;
+}
+
 Future<void> _openTab(WidgetTester tester, String label) async {
   await tester.tap(find.widgetWithText(NavigationDestination, label));
   await pumpFor(tester, const Duration(milliseconds: 500));
@@ -175,8 +188,9 @@ void uiIssueScenarios() {
         await waitFor(tester, find.byKey(const Key('add_amount_field')));
         // The form loads the transaction again after it opens.
         await pumpFor(tester, const Duration(seconds: 2));
+        // The field reads the last two digits as decimals: 1500.00.
         await tester.enterText(
-            find.byKey(const Key('add_amount_field')), '1500');
+            find.byKey(const Key('add_amount_field')), '150000');
         await tester.pump();
         await tester.tap(find.byKey(const Key('add_save_button')));
         await waitFor(tester, _homeFinder);
@@ -196,7 +210,7 @@ void uiIssueScenarios() {
       await _expectExpenseMatchesApi(tester);
 
       await _openDeleteDialog(tester, description);
-      await tester.tap(find.text('Yes'));
+      final errors = await _tapCollectingErrors(tester, find.text('Yes'));
 
       final now = DateTime.now();
       await _waitUntil(
@@ -209,9 +223,11 @@ void uiIssueScenarios() {
       await _waitUntil(
         tester,
         () async => _tile(description).evaluate().isEmpty,
-        () => 'The transaction is deleted, but Home still lists it',
+        () => 'The transaction is deleted, but Home still lists it. '
+            'Errors in the app: ${errors.map((e) => e is DioException ? '${e.requestOptions.method} ${e.requestOptions.path} -> ${e.response?.statusCode}' : e)}',
       );
       await _expectExpenseMatchesApi(tester);
+      expect(errors, isEmpty);
     });
 
     group('a failed load offers a retry', () {
@@ -332,10 +348,13 @@ void uiIssueScenarios() {
       await tester.tap(find.text('Reset Data'));
       await waitFor(tester, find.byType(AlertDialog));
       await pumpFor(tester, const Duration(milliseconds: 300));
-      await tester.tap(find
-          .descendant(
-              of: find.byType(AlertDialog), matching: find.byType(TextButton))
-          .last);
+      await _tapCollectingErrors(
+          tester,
+          find
+              .descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(TextButton))
+              .last);
       await pumpFor(tester, const Duration(seconds: 2));
       expect(resetSent, isFalse);
     });

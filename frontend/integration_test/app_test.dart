@@ -184,6 +184,8 @@ void main() {
         (WidgetTester tester) async {
       await bootToHome(tester);
       expect(_homeFinder, findsOneWidget);
+      // Leaving the login form still moves the focus after Home has appeared.
+      await pumpFor(tester, const Duration(seconds: 1));
     });
 
     testWidgets('adds a transaction against the live backend',
