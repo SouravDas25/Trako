@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tracko/component/TransactionTile.dart';
+import 'package:tracko/component/transaction_list_widget.dart';
+import 'package:tracko/di/di.dart';
 import 'package:tracko/main.dart' as app;
+import 'package:tracko/repositories/transaction_repository.dart';
 
 import 'external_login_scenarios.dart';
+import 'ui_issue_scenarios.dart';
 
 /// End-to-end tests that drive the real UI against a **live backend**.
 ///
@@ -121,6 +126,56 @@ Future<void> selectFromPicker(
   }
 }
 
+void useTallViewport(WidgetTester tester) {
+  // A tall, narrow viewport keeps the form's fields on-screen (no rail).
+  tester.view.physicalSize = const Size(800, 2000);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+/// Fills in the form that [addButton] opens (by default Home's + button),
+/// presses Save, and returns the description of the new expense.
+Future<String> submitTransactionFromHome(WidgetTester tester,
+    {Finder? addButton}) async {
+  addButton ??= find.byKey(const Key('home_add_button'));
+  await waitFor(tester, addButton);
+  await tester.tap(addButton);
+  await waitFor(tester, find.byKey(const Key('add_amount_field')),
+      timeout: const Duration(seconds: 20));
+
+  // Amount + description. enterText doesn't require the field to be
+  // scrolled into view, so these are safe to set directly.
+  await tester.enterText(find.byKey(const Key('add_amount_field')), '10000');
+  final description = 'E2E Coffee ${DateTime.now().millisecondsSinceEpoch}';
+  await tester.enterText(
+      find.byKey(const Key('add_description_field')), description);
+  await tester.pump();
+
+  // Default type is DEBIT → category picker shows EXPENSE categories.
+  await selectFromPicker(tester, const Key('add_category_picker'), 'FOOD');
+  await selectFromPicker(tester, const Key('add_account_picker'), 'Cash');
+
+  // Save → real POST /api/transactions.
+  final saveButton = find.byKey(const Key('add_save_button'));
+  await tester.ensureVisible(saveButton);
+  await tester.pump();
+  await tester.tap(saveButton);
+  return description;
+}
+
+/// Adds an expense through the form, and returns its description once the app is
+/// back on Home.
+Future<String> addTransactionFromHome(WidgetTester tester) async {
+  final description = await submitTransactionFromHome(tester);
+
+  // On success the page pops back to home and flashes "Saved"; on a backend
+  // failure it stays on the form with an error dialog. So arriving back on
+  // home is a reliable signal that the write round-tripped successfully.
+  await waitFor(tester, _homeFinder, timeout: const Duration(seconds: 40));
+  return description;
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -129,50 +184,42 @@ void main() {
         (WidgetTester tester) async {
       await bootToHome(tester);
       expect(_homeFinder, findsOneWidget);
+      // Leaving the login form still moves the focus after Home has appeared.
+      await pumpFor(tester, const Duration(seconds: 1));
     });
 
     testWidgets('adds a transaction against the live backend',
         (WidgetTester tester) async {
-      // A tall, narrow viewport keeps the form's fields on-screen (no rail).
-      tester.view.physicalSize = const Size(800, 2000);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      useTallViewport(tester);
 
       await bootToHome(tester);
 
-      // Open the New Transaction page from the home app bar.
-      final addButton = find.byKey(const Key('home_add_button'));
-      await waitFor(tester, addButton);
-      await tester.tap(addButton);
-      await waitFor(tester, find.byKey(const Key('add_amount_field')),
-          timeout: const Duration(seconds: 20));
-
-      // Amount + description. enterText doesn't require the field to be
-      // scrolled into view, so these are safe to set directly.
-      await tester.enterText(find.byKey(const Key('add_amount_field')), '10000');
-      final description = 'E2E Coffee ${DateTime.now().millisecondsSinceEpoch}';
-      await tester.enterText(
-          find.byKey(const Key('add_description_field')), description);
-      await tester.pump();
-
-      // Default type is DEBIT → category picker shows EXPENSE categories.
-      await selectFromPicker(tester, const Key('add_category_picker'), 'FOOD');
-      await selectFromPicker(tester, const Key('add_account_picker'), 'Cash');
-
-      // Save → real POST /api/transactions.
-      final saveButton = find.byKey(const Key('add_save_button'));
-      await tester.ensureVisible(saveButton);
-      await tester.pump();
-      await tester.tap(saveButton);
-
-      // On success the page pops back to home and flashes "Saved"; on a backend
-      // failure it stays on the form with an error dialog. So arriving back on
-      // home is a reliable signal that the write round-tripped successfully.
-      await waitFor(tester, _homeFinder, timeout: const Duration(seconds: 40));
+      await addTransactionFromHome(tester);
       expect(_homeFinder, findsOneWidget);
+    });
+
+    testWidgets('a transaction added from home is listed there right away',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await bootToHome(tester);
+      // Built once the first load has ended. Without this wait, that load could
+      // pick up the new transaction and hide a missing reload.
+      await waitFor(tester, find.byType(TransactionListWidget));
+
+      final description = await addTransactionFromHome(tester);
+
+      // The backend has it, so if it is missing below, Home did not reload.
+      final now = DateTime.now();
+      final saved = await sl<TransactionRepository>()
+          .getAll(month: now.month, year: now.year);
+      expect(saved.map((t) => t.name), contains(description));
+
+      // Looks for a tile, because the closing form shows the description too.
+      await waitFor(tester, find.widgetWithText(TransactionTile, description),
+          timeout: const Duration(seconds: 10));
     });
   });
 
+  uiIssueScenarios();
   externalLoginScenarios();
 }

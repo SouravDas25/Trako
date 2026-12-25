@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/models/budget_allocation_request.dart';
 import 'package:tracko/services/budget_service.dart';
@@ -98,7 +99,7 @@ class _AllocationDialogState extends State<AllocationDialog> {
       Navigator.of(context).pop();
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update allocation: $e')),
+        SnackBar(content: Text('Failed to update allocation: ${ErrorUtil.message(e)}')),
       );
     } finally {
       if (mounted) {

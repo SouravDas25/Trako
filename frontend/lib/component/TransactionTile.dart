@@ -1,3 +1,4 @@
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/Utils/enums.dart';
@@ -19,8 +20,13 @@ class TransactionTile extends StatelessWidget {
   TransactionTile(this.parent, this.transaction, this.deleteCallback);
 
   void deleteTransactionAndCallback() async {
-    await TransactionController.deleteById(transaction.id ?? 0);
     Navigator.pop(parent.context);
+    try {
+      await TransactionController.deleteById(transaction.id ?? 0);
+    } catch (e) {
+      WidgetUtil.toast("Not deleted. ${ErrorUtil.message(e)}");
+      return;
+    }
     WidgetUtil.toast("Transaction removed");
     if (this.deleteCallback != null) {
       try {
@@ -39,7 +45,7 @@ class TransactionTile extends StatelessWidget {
         // return object of type Dialog
         return AlertDialog(
           title: new Text("Delete Transaction"),
-          content: new Text("Are sure you want to delete this transaction ?"),
+          content: new Text("Are you sure you want to delete this transaction?"),
           actions: <Widget>[
             new TextButton(
               child: new Text("No"),
@@ -152,7 +158,7 @@ class TransactionTile extends StatelessWidget {
                         Text(
                           _getSubtitle(transaction),
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: Theme.of(context).hintColor,
                             fontWeight: FontWeight.w500,
                           ),

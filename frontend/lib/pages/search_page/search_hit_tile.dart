@@ -137,7 +137,7 @@ class SearchHitTile extends StatelessWidget {
     return Text(
       parts.join(' • '),
       style: TextStyle(
-        fontSize: 11.5,
+        fontSize: 12,
         color: Theme.of(context).hintColor,
         fontWeight: FontWeight.w500,
       ),
@@ -263,7 +263,7 @@ class SearchHitTile extends StatelessWidget {
           Text(
             '$label: ',
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 12,
               color: Theme.of(context).hintColor,
               fontWeight: FontWeight.w500,
             ),
@@ -273,7 +273,7 @@ class SearchHitTile extends StatelessWidget {
               text: _stripEmTags(highlightedText),
               highlightedText: highlightedText,
               baseStyle: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 color: Theme.of(context).textTheme.bodySmall?.color,
               ),
             ),

@@ -6,6 +6,8 @@ import 'package:tracko/Utils/CommonUtil.dart';
 /// Renders the currency symbol slightly larger than the numeric value,
 /// both in the specified [color]. Uses [CommonUtil.toCurrency] for formatting.
 ///
+/// Shows a dash when [amount] is null, which means that it is not known.
+///
 /// Usage:
 /// ```dart
 /// AmountText(amount: 1500.0, color: Colors.green)
@@ -13,7 +15,7 @@ import 'package:tracko/Utils/CommonUtil.dart';
 /// AmountText(amount: 1500.0, color: Colors.green, currencyCode: 'USD')
 /// ```
 class AmountText extends StatelessWidget {
-  final double amount;
+  final double? amount;
   final Color? color;
   final double fontSize;
   final String? currencyCode;
@@ -30,6 +32,19 @@ class AmountText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final amount = this.amount;
+    if (amount == null) {
+      return Text(
+        '—',
+        textAlign: textAlign,
+        semanticsLabel: 'Amount not available',
+        style: TextStyle(
+          color: Theme.of(context).hintColor,
+          fontWeight: FontWeight.w700,
+          fontSize: fontSize,
+        ),
+      );
+    }
     final resolvedColor = color ??
         (amount > 0
             ? Colors.green

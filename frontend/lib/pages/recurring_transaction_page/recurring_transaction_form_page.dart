@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_masked_text2/flutter_masked_text2.dart';
 import 'package:datetime_picker_formfield/datetime_picker_formfield.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/models/account.dart';
 import 'package:tracko/models/category.dart';
@@ -166,7 +167,7 @@ class _RecurringTransactionFormPageState
     } catch (e) {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load data: $e')),
+        SnackBar(content: Text('Failed to load data: ${ErrorUtil.message(e)}')),
       );
     }
   }
@@ -276,7 +277,7 @@ class _RecurringTransactionFormPageState
     } catch (e) {
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save: $e')),
+        SnackBar(content: Text('Failed to save: ${ErrorUtil.message(e)}')),
       );
     }
   }

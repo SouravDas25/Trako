@@ -1,3 +1,5 @@
+import 'package:tracko/component/load_error_view.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/CategoryDialog.dart';
@@ -28,9 +30,12 @@ class _category_page extends AsyncLoadState<CategoryPage> {
 
   @override
   asyncLoad() async {
-    await initData();
-    this.loadCompleteView();
-    return null;
+    try {
+      await initData();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   initData() async {
@@ -51,7 +56,7 @@ class _category_page extends AsyncLoadState<CategoryPage> {
       if (this.mounted)
         FlushDialog.flash(context, "Success", "Category Deleted.");
     } catch (e) {
-      if (this.mounted) FlushDialog.flash(context, "Error", e.toString());
+      if (this.mounted) FlushDialog.flash(context, "Error", ErrorUtil.message(e));
     }
     setState(() {
       initData();
@@ -160,9 +165,8 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   Widget fallbackWidget(BuildContext context) {
     return Screen(
       titleName: "Categories",
-      body: Center(
-        child: Text("No Categoies found."),
-      ),
+      body: LoadErrorView(
+          message: 'Could not load your categories.', onRetry: retryLoad),
     );
   }
 }

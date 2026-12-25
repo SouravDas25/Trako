@@ -25,6 +25,9 @@ class _HomeTab extends State<HomeTab> with SingleTickerProviderStateMixin {
   late TabController tabController;
 
   int _selectedIndex = 2;
+
+  /// Changes when the tabs have to load their data again.
+  int _reloads = 0;
   // Keep Home (tab index 2) centered.
 
   @override
@@ -97,8 +100,9 @@ class _HomeTab extends State<HomeTab> with SingleTickerProviderStateMixin {
             key: const Key('home_add_button'),
             iconSize: 35.0,
             icon: Icon(Icons.add),
-            onPressed: () {
-              Navigator.pushNamed(context, "/add_item");
+            onPressed: () async {
+              final saved = await Navigator.pushNamed(context, "/add_item");
+              if (saved == true && mounted) setState(() => _reloads++);
             }),
         actions: <Widget>[
           IconButton(
@@ -178,6 +182,7 @@ class _HomeTab extends State<HomeTab> with SingleTickerProviderStateMixin {
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: TabBarView(
+                      key: ValueKey(_reloads),
                       physics: NeverScrollableScrollPhysics(),
                       controller: tabController,
                       children: <Widget>[
@@ -191,6 +196,7 @@ class _HomeTab extends State<HomeTab> with SingleTickerProviderStateMixin {
               ],
             )
           : TabBarView(
+              key: ValueKey(_reloads),
               physics: NeverScrollableScrollPhysics(),
               controller: tabController,
               children: <Widget>[

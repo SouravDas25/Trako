@@ -35,17 +35,16 @@ class DailyTransactionView extends StatefulWidget {
 }
 
 class _DailyTransactionViewState extends State<DailyTransactionView> {
-  double previousMonthAmount = 0.0;
-  double totalAmount = 0.0;
-  double incomeAmount = 0.0;
-  double expenseAmount = 0.0;
+  // Null while unknown.
+  double? totalAmount;
+  double? incomeAmount;
+  double? expenseAmount;
   late DateTime selectedMonth;
 
   @override
   void initState() {
     super.initState();
     selectedMonth = widget.initialMonth ?? SettingUtil.currentMonth;
-    _loadTotals();
   }
 
   @override
@@ -55,12 +54,10 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
         widget.initialMonth != oldWidget.initialMonth) {
       if (selectedMonth != widget.initialMonth) {
         selectedMonth = widget.initialMonth!;
-        _loadTotals();
       }
     } else if (widget.initialMonth == null &&
         SettingUtil.currentMonth != selectedMonth) {
       selectedMonth = SettingUtil.currentMonth;
-      _loadTotals();
     }
   }
 
@@ -70,21 +67,30 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
     final nextMonthDate =
         DateTime.utc(selectedMonth.year, selectedMonth.month + 1);
 
-    final summary = await TransactionController.getSummaryBetween(
-      currentMonthDate,
-      nextMonthDate,
-      accountIds: widget.initialAccountIds,
-      categoryId: widget.categoryId,
-    );
+    double? income;
+    double? expense;
+    double? total;
+    try {
+      final summary = await TransactionController.getSummaryBetween(
+        currentMonthDate,
+        nextMonthDate,
+        accountIds: widget.initialAccountIds,
+        categoryId: widget.categoryId,
+      );
+      income = (summary['totalIncome'] as num?)?.toDouble() ?? 0.0;
+      expense = (summary['totalExpense'] as num?)?.toDouble() ?? 0.0;
+      final rollover = (summary['rolloverNet'] as num?)?.toDouble() ?? 0.0;
+      total = (summary['netTotalWithRollover'] as num?)?.toDouble() ??
+          (income - expense + rollover);
+    } catch (e) {
+      AppLog.d('[DailyTransactionView] loading the totals failed: $e');
+    }
 
     if (mounted) {
       setState(() {
-        incomeAmount = (summary['totalIncome'] as num?)?.toDouble() ?? 0.0;
-        expenseAmount = (summary['totalExpense'] as num?)?.toDouble() ?? 0.0;
-        previousMonthAmount =
-            (summary['rolloverNet'] as num?)?.toDouble() ?? 0.0;
-        totalAmount = (summary['netTotalWithRollover'] as num?)?.toDouble() ??
-            (incomeAmount - expenseAmount + previousMonthAmount);
+        incomeAmount = income;
+        expenseAmount = expense;
+        totalAmount = total;
       });
     }
   }
@@ -99,8 +105,8 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
       initialMonth: selectedMonth,
       onMonthChanged: (newMonth) {
         selectedMonth = newMonth;
-        _loadTotals();
       },
+      onRefresh: _loadTotals,
       headerWidget: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
         child: Container(
@@ -148,7 +154,7 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
                     child: Text(
                       "Net",
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: Theme.of(context).primaryColor,
                       ),
@@ -201,7 +207,7 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
     );
   }
 
-  Widget _buildSummaryItem(BuildContext context, String label, double amount,
+  Widget _buildSummaryItem(BuildContext context, String label, double? amount,
       Color color, IconData icon) {
     return Column(
       children: [
@@ -220,7 +226,7 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: Theme.of(context).hintColor,
               ),
@@ -231,7 +237,7 @@ class _DailyTransactionViewState extends State<DailyTransactionView> {
         AmountText(
           amount: amount,
           color: color,
-          fontSize: 11,
+          fontSize: 12,
         ),
       ],
     );

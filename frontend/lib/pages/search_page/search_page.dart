@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/search_hit.dart';
 import 'package:tracko/pages/add_item_page/add_item.dart';
@@ -190,7 +191,7 @@ class _SearchPageState extends State<SearchPage>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to load transaction: $e'),
+            content: Text('Failed to load transaction: ${ErrorUtil.message(e)}'),
             behavior: SnackBarBehavior.floating,
           ),
         );

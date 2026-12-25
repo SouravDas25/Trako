@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/FLushDialog.dart';
 import 'package:tracko/component/LoadingDialog.dart';
@@ -66,7 +67,7 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
       await widget.saveCallback(transaction);
       isSuccessfulSave = true;
     } catch (exception) {
-      await FlushDialog.flash(context, "Error", exception.toString());
+      await FlushDialog.flash(context, "Error", ErrorUtil.message(exception));
     } finally {
       await LoadingDialog.hide(context);
     }

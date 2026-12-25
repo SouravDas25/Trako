@@ -203,7 +203,7 @@ class SplitManagerSection extends StatelessWidget {
                                 Text(
                                   element.phoneNo!,
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     color: Theme.of(context).hintColor,
                                   ),
                                 ),

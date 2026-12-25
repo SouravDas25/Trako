@@ -12,7 +12,7 @@ import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/api_client.dart';
 import 'package:tracko/services/auth_service.dart';
 
-import 'app_test.dart' show seedEmail, waitFor;
+import 'app_test.dart' show seedEmail, useTallViewport, waitFor;
 
 final Finder _homeFinder = find.byKey(const Key('home_scaffold'));
 
@@ -260,6 +260,18 @@ void externalLoginScenarios() {
 
       expect((await sl<UserRepository>().getMe()).email, 'new-user@example.com');
       expect(await sl<AccountRepository>().getAllAccounts(), isEmpty);
+    });
+
+    testWidgets('a user without accounts is told that there are none',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await _AuthServer.set({'subject': 'new-user'});
+      await _logInWithBrowser(tester);
+      expect(await sl<AccountRepository>().getAllAccounts(), isEmpty);
+
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Accounts'));
+      await waitFor(tester, find.text('No accounts found'),
+          timeout: const Duration(seconds: 10));
     });
 
     testWidgets('an account with an unverified email is refused',

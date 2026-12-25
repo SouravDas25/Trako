@@ -1,3 +1,4 @@
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
@@ -87,7 +88,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
       dues.sort((a, b) => b.dueAmount.compareTo(a.dueAmount));
       this.contacts = dues;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorUtil.message(e);
       this.contacts = [];
     }
   }

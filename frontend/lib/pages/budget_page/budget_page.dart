@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/amount_text.dart';
@@ -58,10 +59,11 @@ class _BudgetPageState extends State<BudgetPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
+          // Otherwise another month's budget would stay under this month.
+          _budgetData = null;
           _isLoading = false;
         });
         _refreshController.refreshFailed();
-        WidgetUtil.toast("Failed to load budget data");
       }
     }
   }
@@ -158,7 +160,9 @@ class _BudgetPageState extends State<BudgetPage> {
       body: _isLoading
           ? Center(child: WidgetUtil.spinLoader())
           : _budgetData == null
-              ? Center(child: Text("No data available"))
+              ? LoadErrorView(
+                  message: 'Could not load the budget.',
+                  onRetry: _loadBudgetData)
               : SmartRefresher(
                   controller: _refreshController,
                   enablePullDown: true,
@@ -238,15 +242,24 @@ class _BudgetPageState extends State<BudgetPage> {
   }
 
   Widget _buildSummaryItem(String label, double amount, Color color) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-        ),
-        SizedBox(height: 1),
-        AmountText(amount: amount, color: color, fontSize: 10),
-      ],
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+          ),
+          SizedBox(height: 1),
+          // Four large amounts may not fit next to each other on a phone.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AmountText(amount: amount, color: color, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/models/recurring_transaction.dart';
 import 'recurring_transaction_form_page.dart';
@@ -36,7 +37,7 @@ class _RecurringTransactionListPageState
     } catch (e) {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load recurring transactions: $e')),
+        SnackBar(content: Text('Failed to load recurring transactions: ${ErrorUtil.message(e)}')),
       );
     }
   }
@@ -67,7 +68,7 @@ class _RecurringTransactionListPageState
         _loadData();
       } catch (e) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete: $e')),
+          SnackBar(content: Text('Failed to delete: ${ErrorUtil.message(e)}')),
         );
       }
     }
