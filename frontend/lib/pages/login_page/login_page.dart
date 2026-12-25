@@ -239,7 +239,8 @@ class _LoginPage extends State<LoginForm> {
       child: OutlinedButton.icon(
         key: const Key('login_external'),
         style: OutlinedButton.styleFrom(
-          foregroundColor: primary ? Colors.white : color,
+          foregroundColor:
+              primary ? Theme.of(context).colorScheme.onPrimary : color,
           backgroundColor: primary ? color : null,
           side: BorderSide(color: color),
           textStyle: const TextStyle(
@@ -359,7 +360,7 @@ class _LoginPage extends State<LoginForm> {
                 key: const Key('login_submit'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 16.0),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),

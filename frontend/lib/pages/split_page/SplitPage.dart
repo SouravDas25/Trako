@@ -233,7 +233,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
                         ? row.contact.name.substring(0, 1).toUpperCase()
                         : '?',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onPrimary,
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
                     ),

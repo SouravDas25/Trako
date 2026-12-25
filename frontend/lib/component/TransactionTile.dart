@@ -210,7 +210,7 @@ class TransactionTile extends StatelessWidget {
         child: Text(
           CommonUtil.getInitials(transaction.name),
           style: TextStyle(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.onPrimary,
             fontWeight: FontWeight.bold,
             fontSize: 13,
           ),

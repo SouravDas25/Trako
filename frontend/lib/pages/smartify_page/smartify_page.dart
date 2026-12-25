@@ -67,7 +67,7 @@ class SmartifyState extends State<SmartPage> {
             style: ElevatedButton.styleFrom(
               padding: EdgeInsets.all(20.0),
               backgroundColor: Theme.of(context).primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
             ),
             onPressed: () {
               initData();

@@ -66,35 +66,34 @@ class _StatsPieChartState extends State<StatsPieChart> {
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 8),
-        // Legend on top as horizontal scroll
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        // Legend on top. Wraps, so that every category is in view.
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 16,
+            runSpacing: 8,
             children: seriesList.asMap().entries.map((e) {
               final idx = e.key;
               final ce = e.value;
               final isTouched = idx == touchedIndex;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                child: Opacity(
-                  opacity: touchedIndex == -1 || isTouched ? 1.0 : 0.4,
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        touchedIndex = touchedIndex == idx ? -1 : idx;
-                      });
-                    },
-                    child: Indicator(
-                      color: ce.color,
-                      text: ce.label,
-                      isSquare: true,
-                      size: isTouched ? 16 : 14,
-                      textColor: isTouched
-                          ? Theme.of(context).textTheme.bodyLarge!.color!
-                          : Colors.grey,
-                    ),
+              return Opacity(
+                opacity: touchedIndex == -1 || isTouched ? 1.0 : 0.4,
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      touchedIndex = touchedIndex == idx ? -1 : idx;
+                    });
+                  },
+                  child: Indicator(
+                    color: ce.color,
+                    text: ce.label,
+                    isSquare: true,
+                    size: 12,
+                    fontSize: 13,
+                    textColor: isTouched
+                        ? Theme.of(context).textTheme.bodyLarge!.color!
+                        : Colors.grey,
                   ),
                 ),
               );

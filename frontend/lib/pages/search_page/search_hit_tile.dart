@@ -85,8 +85,8 @@ class SearchHitTile extends StatelessWidget {
       child: Center(
         child: Text(
           CommonUtil.getInitials(hit.transaction.name),
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onPrimary,
             fontWeight: FontWeight.bold,
             fontSize: 13,
           ),

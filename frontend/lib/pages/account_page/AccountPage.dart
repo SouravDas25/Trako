@@ -150,7 +150,7 @@ class AccountPageState extends AsyncLoadState<AccountPage> {
                             child: Text(
                               CommonUtil.getInitials(accounts[i].name),
                               style: TextStyle(
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,
                               ),

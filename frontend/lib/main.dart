@@ -23,12 +23,15 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
+    final lightColors = ColorScheme.fromSeed(seedColor: Colors.teal);
+    final darkColors = ColorScheme.fromSeed(
+        seedColor: Colors.teal, brightness: Brightness.dark);
     return MaterialApp(
       title: 'Trako',
       onGenerateRoute: Routes.onGenerateRoute,
       theme: ThemeData(
         brightness: Brightness.light,
-        primarySwatch: Colors.blue,
+        colorScheme: lightColors,
         scaffoldBackgroundColor: Colors.white,
         textTheme: ThemeData(brightness: Brightness.light).textTheme.apply(
               fontFamily: 'Inter',
@@ -41,7 +44,9 @@ class MyApp extends StatelessWidget {
       ),
       darkTheme: ThemeData(
         brightness: Brightness.dark,
-        primarySwatch: Colors.blue,
+        colorScheme: darkColors,
+        // Flutter's default for a dark theme is the near-black surface colour.
+        primaryColor: darkColors.primary,
         scaffoldBackgroundColor: const Color(0xFF121212),
         textTheme: ThemeData(brightness: Brightness.dark).textTheme.apply(
               fontFamily: 'Inter',
