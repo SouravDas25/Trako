@@ -8,6 +8,7 @@ import 'package:tracko/main.dart' as app;
 import 'package:tracko/repositories/transaction_repository.dart';
 
 import 'external_login_scenarios.dart';
+import 'ui_issue_scenarios.dart';
 
 /// End-to-end tests that drive the real UI against a **live backend**.
 ///
@@ -133,9 +134,9 @@ void useTallViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-/// Adds an expense through the form that Home's + button opens, and returns its
-/// description once the app is back on Home.
-Future<String> addTransactionFromHome(WidgetTester tester) async {
+/// Fills in the form that Home's + button opens, presses Save, and returns the
+/// description of the new expense.
+Future<String> submitTransactionFromHome(WidgetTester tester) async {
   // Open the New Transaction page from the home app bar.
   final addButton = find.byKey(const Key('home_add_button'));
   await waitFor(tester, addButton);
@@ -160,6 +161,13 @@ Future<String> addTransactionFromHome(WidgetTester tester) async {
   await tester.ensureVisible(saveButton);
   await tester.pump();
   await tester.tap(saveButton);
+  return description;
+}
+
+/// Adds an expense through the form, and returns its description once the app is
+/// back on Home.
+Future<String> addTransactionFromHome(WidgetTester tester) async {
+  final description = await submitTransactionFromHome(tester);
 
   // On success the page pops back to home and flashes "Saved"; on a backend
   // failure it stays on the form with an error dialog. So arriving back on
@@ -210,5 +218,6 @@ void main() {
     });
   });
 
+  uiIssueScenarios();
   externalLoginScenarios();
 }

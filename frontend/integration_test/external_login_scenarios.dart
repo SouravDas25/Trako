@@ -262,6 +262,17 @@ void externalLoginScenarios() {
       expect(await sl<AccountRepository>().getAllAccounts(), isEmpty);
     });
 
+    testWidgets('a user without accounts is told that there are none',
+        (WidgetTester tester) async {
+      await _AuthServer.set({'subject': 'new-user'});
+      await _logInWithBrowser(tester);
+      expect(await sl<AccountRepository>().getAllAccounts(), isEmpty);
+
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Accounts'));
+      await waitFor(tester, find.text('No accounts found'),
+          timeout: const Duration(seconds: 10));
+    });
+
     testWidgets('an account with an unverified email is refused',
         (WidgetTester tester) async {
       await _AuthServer.set({'subject': 'unverified-user'});
