@@ -96,14 +96,18 @@ Future<void> _expectExpenseMatchesApi(WidgetTester tester) async {
   );
 }
 
-/// Taps [finder] and returns the list that collects what the app then fails to
-/// catch. Such an error would otherwise end the test while its steps still run,
-/// which breaks the tests after it.
-Future<List<Object>> _tapCollectingErrors(
-    WidgetTester tester, Finder finder) async {
+/// Presses the button at [finder] and returns the list that collects what the
+/// app then fails to catch. Such an error would otherwise end the test while its
+/// steps still run, which breaks the tests after it.
+///
+/// Calls the button's own callback, because the test binding runs every tap in a
+/// zone of its own, where the error cannot be caught.
+List<Object> _pressCollectingErrors(WidgetTester tester, Finder finder) {
+  expect(finder.hitTestable(), findsOneWidget);
+  final onPressed = tester.widget<TextButton>(finder).onPressed;
   final errors = <Object>[];
-  await runZonedGuarded(
-      () => tester.tap(finder), (error, stack) => errors.add(error));
+  runZonedGuarded(
+      () => onPressed?.call(), (error, stack) => errors.add(error));
   return errors;
 }
 
@@ -210,7 +214,8 @@ void uiIssueScenarios() {
       await _expectExpenseMatchesApi(tester);
 
       await _openDeleteDialog(tester, description);
-      final errors = await _tapCollectingErrors(tester, find.text('Yes'));
+      final errors = _pressCollectingErrors(
+          tester, find.widgetWithText(TextButton, 'Yes'));
 
       final now = DateTime.now();
       await _waitUntil(
@@ -348,7 +353,7 @@ void uiIssueScenarios() {
       await tester.tap(find.text('Reset Data'));
       await waitFor(tester, find.byType(AlertDialog));
       await pumpFor(tester, const Duration(milliseconds: 300));
-      await _tapCollectingErrors(
+      _pressCollectingErrors(
           tester,
           find
               .descendant(
