@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
 import 'package:tracko/models/category.dart';
+import 'package:tracko/pages/stats_page/controllers/stats_controller.dart';
 import 'package:tracko/pages/transaction_list_page/daily_transaction_view.dart';
 import 'package:tracko/pages/transaction_list_page/monthly_summary_view.dart';
 import 'package:tracko/pages/transaction_list_page/yearly_summary_view.dart';
@@ -13,8 +14,9 @@ class CategoryTransactionsPage extends StatefulWidget {
   final Category category;
   final DateTime startDate;
   final DateTime endDate;
-  final String
-      range; // 'all', 'thisMonth', 'lastMonth', etc. (not fully used in tab view but kept for compat)
+
+  /// The range of the Stats page. The tab that matches it is open first.
+  final StatsRange range;
   final int transactionType; // DEBIT or CREDIT
   final int? accountId;
   final String? accountName;
@@ -41,10 +43,25 @@ class _CategoryTransactionsPageState extends State<CategoryTransactionsPage>
   late DateTime _currentDate;
   int _selectedYear = DateTime.now().year;
 
+  int get _initialTab {
+    switch (widget.range) {
+      case StatsRange.weekly:
+      case StatsRange.custom:
+        return 0; // Daily
+      case StatsRange.monthly:
+        return 1; // Monthly
+      case StatsRange.yearly:
+      case StatsRange.fiveYearly:
+      case StatsRange.tenYearly:
+        return 2; // Yearly
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController =
+        TabController(length: 3, vsync: this, initialIndex: _initialTab);
     _currentDate = widget.startDate;
     _selectedYear = widget.startDate.year;
   }

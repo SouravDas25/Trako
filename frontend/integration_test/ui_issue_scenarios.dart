@@ -21,7 +21,11 @@ import 'package:tracko/pages/budget_page/budget_page.dart';
 import 'package:tracko/pages/budget_page/widgets/budget_category_tile.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/search_page/search_page.dart';
+import 'package:tracko/pages/stats_page/category_transactions_page.dart';
+import 'package:tracko/pages/stats_page/components/stats_category_list.dart';
 import 'package:tracko/pages/transaction_list_page/daily_transaction_view.dart';
+import 'package:tracko/pages/transaction_list_page/monthly_summary_view.dart';
+import 'package:tracko/pages/transaction_list_page/yearly_summary_view.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/category_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
@@ -612,6 +616,32 @@ void uiIssueScenarios() {
             of: find.byType(SeriesLegend), matching: find.byType(Wrap));
         await waitFor(tester, legend);
       });
+    });
+
+    testWidgets('a category opens on the tab that matches the Stats period',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await _createExpense(100);
+      await bootToHome(tester);
+      await _openTab(tester, 'Stats');
+      final category = find.descendant(
+          of: find.byType(StatsCategoryList), matching: find.text('FOOD'));
+
+      await waitFor(tester, category);
+      await tester.tap(category);
+      await waitFor(tester, find.byType(CategoryTransactionsPage));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.byType(MonthlySummaryView), findsOneWidget);
+
+      await tester.pageBack();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.text('Y'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await waitFor(tester, category);
+      await tester.tap(category);
+      await waitFor(tester, find.byType(CategoryTransactionsPage));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.byType(YearlySummaryView), findsOneWidget);
     });
 
     testWidgets('the login button is teal like the app, with readable text',
