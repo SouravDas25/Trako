@@ -35,8 +35,8 @@ class SmartTransactionList extends StatefulWidget {
   final Widget? headerWidget;
   final Function(DateTime newMonth)? onMonthChanged;
 
-  /// Called whenever the list loads again from the start, so that figures shown
-  /// with it can do the same.
+  /// Called whenever the list loads again, so that figures shown with it
+  /// can do the same.
   final VoidCallback? onRefresh;
 
   const SmartTransactionList({
@@ -65,7 +65,12 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
   String? _error;
   bool _hasMore = true;
   bool _isLoadingMore = false;
+
+  /// The page to load next, which is also how many are loaded.
   int _currentPage = 0;
+
+  /// Changes when the list loads again, so that older answers are dropped.
+  int _generation = 0;
   static const int _pageSize = 20;
 
   DateTime? _currentMonthValue;
@@ -79,7 +84,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
     _scrollController.addListener(_onScroll);
     // Trigger initial load after the widget is fully initialized
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      refresh();
+      _loadFromStart();
     });
   }
 
@@ -102,7 +107,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
         widget.initialMonth != oldWidget.initialMonth) {
       if (_currentMonthValue != widget.initialMonth) {
         _currentMonthValue = widget.initialMonth!;
-        refresh();
+        _loadFromStart();
       }
     }
   }
@@ -115,29 +120,50 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
     super.dispose();
   }
 
-  Future<void> refresh() async {
+  /// Loads the list again after a change. The old one stays until the new one is
+  /// there, with as many pages, so that the user keeps their place.
+  Future<void> refresh() => _load(keepPlace: _transactions.isNotEmpty);
+
+  /// Loads the list again from the first page.
+  Future<void> _loadFromStart() => _load(keepPlace: false);
+
+  Future<void> _load({required bool keepPlace}) async {
+    final generation = ++_generation;
+    final pages = keepPlace ? _currentPage : 1;
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      if (!keepPlace) {
+        _isLoading = true;
+        _currentPage = 0;
+        _hasMore = true;
+        _transactions = [];
+        _refreshController.resetNoData();
+      }
+    });
+    widget.onRefresh?.call();
     try {
-      AppLog.d('[SmartTransactionList] refresh started');
-      if (mounted) {
-        setState(() {
-          _isLoading = true;
-          _error = null;
-        });
+      final result = await _fetch(page: 0, size: pages * _pageSize);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _isLoading = false;
+        _transactions = result.transactions;
+        _hasMore = result.hasNext;
+        _currentPage = pages;
+      });
+      if (_refreshController.isRefresh) _refreshController.refreshCompleted();
+      if (_hasMore) {
+        _refreshController.resetNoData();
+      } else {
+        _refreshController.loadNoData();
       }
-      widget.onRefresh?.call();
-      await _loadData(isRefresh: true);
-      if (mounted) {
-        setState(() => _isLoading = false);
-        _refreshController.refreshCompleted();
-        if (!_hasMore) _refreshController.loadNoData();
-      }
-      AppLog.d('[SmartTransactionList] refresh success');
     } catch (e, stack) {
-      AppLog.d('[SmartTransactionList] refresh error: $e\n$stack');
-      if (!mounted) return;
+      AppLog.d('[SmartTransactionList] load error: $e\n$stack');
+      if (!mounted || generation != _generation) return;
       setState(() {
         _isLoading = false;
         _hasMore = false;
+        _transactions = [];
         _error = ErrorUtil.message(e);
       });
       _refreshController.refreshFailed();
@@ -155,10 +181,18 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
       return;
     }
     _isLoadingMore = true;
+    final generation = _generation;
     try {
       AppLog.d('[SmartTransactionList] loading more data...');
-      await _loadData(isRefresh: false);
-      if (mounted) setState(() {});
+      final result = await _fetch(page: _currentPage, size: _pageSize);
+      if (!mounted) return;
+      if (generation == _generation) {
+        setState(() {
+          _transactions.addAll(result.transactions);
+          _hasMore = result.hasNext;
+          _currentPage++;
+        });
+      }
       if (!_hasMore) {
         _refreshController.loadNoData();
       } else {
@@ -166,92 +200,49 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
       }
     } catch (e, stack) {
       AppLog.d('[SmartTransactionList] load more error: $e\n$stack');
+      if (!mounted) return;
       _refreshController.loadFailed();
     } finally {
       _isLoadingMore = false;
     }
   }
 
-  Future<void> _loadData({required bool isRefresh}) async {
-    AppLog.d('[SmartTransactionList] _loadData(isRefresh: $isRefresh) started');
-    if (isRefresh) {
-      _currentPage = 0;
-      _hasMore = true;
-      _transactions.clear();
-      _refreshController.resetNoData();
-    }
-
-    dynamic response;
-
+  Future<_FetchedTransactions> _fetch(
+      {required int page, required int size}) async {
+    List<Transaction> transactions;
+    bool hasNext;
     if (widget.viewMode == TransactionViewMode.monthlyNavigation) {
-      AppLog.d(
-          '[SmartTransactionList] calling getTransactionsForSelectedMonthPaginated');
       final response =
           await TransactionController.getTransactionsForSelectedMonthPaginated(
         accountIds: widget.accountIds,
         month: _currentMonth,
-        page: _currentPage,
-        size: _pageSize,
+        page: page,
+        size: size,
         categoryId: widget.categoryId,
       );
-
-      AppLog.d('[SmartTransactionList] mapping response transactions');
-      List<Transaction> fetched = response.transactions;
-
-      // Note: categoryId is already filtered by backend, but we keep this just in case?
-      // Actually, we should probably remove it if we trust the backend to avoid double filtering redundancy
-      // However, transactionType is NOT filtered by backend in getAll endpoint (yet), so we keep it.
-
-      if (widget.transactionType != null) {
-        fetched = fetched
-            .where((t) => t.transactionType == widget.transactionType)
-            .toList();
-      }
-
-      if (!response.hasNext) {
-        _hasMore = false;
-      }
-
-      if (isRefresh) {
-        _transactions = fetched;
-      } else {
-        _transactions.addAll(fetched);
-      }
+      transactions = response.transactions;
+      hasNext = response.hasNext;
     } else {
-      AppLog.d(
-          '[SmartTransactionList] calling getAllPaginated from repo directly');
-      // Continuous Range
-      final txRepo = sl<TransactionRepository>();
-      final txResponse = await txRepo.getAllPaginated(
+      final response = await sl<TransactionRepository>().getAllPaginated(
         startDate: widget.startDate,
         endDate: widget.endDate,
         categoryId: widget.categoryId,
         accountIds: widget.accountIds,
-        page: _currentPage,
-        size: _pageSize,
+        page: page,
+        size: size,
         expand: true,
       );
-
-      List<Transaction> fetched = txResponse['transactions'] ?? <Transaction>[];
-
-      if (widget.transactionType != null) {
-        fetched = fetched
-            .where((t) => t.transactionType == widget.transactionType)
-            .toList();
-      }
-
-      _hasMore = txResponse['hasNext'] ?? false;
-
-      if (isRefresh) {
-        _transactions = fetched;
-      } else {
-        _transactions.addAll(fetched);
-      }
+      transactions = response['transactions'] ?? <Transaction>[];
+      hasNext = response['hasNext'] ?? false;
     }
 
-    _currentPage++;
-    AppLog.d(
-        '[SmartTransactionList] _loadData completed, transactions count: ${_transactions.length}');
+    // The backend does not filter by type.
+    if (widget.transactionType != null) {
+      transactions = transactions
+          .where((t) => t.transactionType == widget.transactionType)
+          .toList();
+    }
+    return _FetchedTransactions(transactions, hasNext);
   }
 
   void _goToMonth(int diff) {
@@ -261,7 +252,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
     });
     SettingUtil.setSelectedMonth(_currentMonth);
     widget.onMonthChanged?.call(_currentMonth);
-    refresh();
+    _loadFromStart();
   }
 
   Future<void> _selectMonth() async {
@@ -280,7 +271,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
         });
         SettingUtil.setSelectedMonth(_currentMonth);
         widget.onMonthChanged?.call(_currentMonth);
-        refresh();
+        _loadFromStart();
       }
     }
   }
@@ -291,7 +282,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
       controller: _refreshController,
       enablePullDown: true,
       enablePullUp: true,
-      onRefresh: refresh,
+      onRefresh: _loadFromStart,
       onLoading: _onLoading,
       child: CustomScrollView(
         controller: _scrollController,
@@ -327,7 +318,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
             )
           else if (_error != null)
             SliverToBoxAdapter(
-              child: LoadErrorView(message: _error!, onRetry: refresh),
+              child: LoadErrorView(message: _error!, onRetry: _loadFromStart),
             )
           else
             TransactionListWidget(
@@ -356,6 +347,13 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
     }
     return body;
   }
+}
+
+class _FetchedTransactions {
+  final List<Transaction> transactions;
+  final bool hasNext;
+
+  _FetchedTransactions(this.transactions, this.hasNext);
 }
 
 class _StickyMonthHeaderDelegate extends SliverPersistentHeaderDelegate {

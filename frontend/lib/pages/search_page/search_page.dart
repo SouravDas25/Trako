@@ -179,7 +179,7 @@ class _SearchPageState extends State<SearchPage>
 
       // Refresh search results on save
       if (saved == true && mounted && _searchState.query.isNotEmpty) {
-        _searchState.search(reset: true);
+        _searchState.reload();
       }
     } catch (e) {
       // Close loading indicator if still showing

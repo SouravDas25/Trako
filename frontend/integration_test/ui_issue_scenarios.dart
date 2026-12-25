@@ -16,6 +16,8 @@ import 'package:tracko/models/transaction.dart';
 import 'package:tracko/pages/account_page/accounts_overview_page.dart';
 import 'package:tracko/pages/budget_page/budget_page.dart';
 import 'package:tracko/pages/budget_page/widgets/budget_category_tile.dart';
+import 'package:tracko/pages/search_page/search_hit_tile.dart';
+import 'package:tracko/pages/search_page/search_page.dart';
 import 'package:tracko/pages/transaction_list_page/daily_transaction_view.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/category_repository.dart';
@@ -55,24 +57,147 @@ Future<void> _waitUntil(
 }
 
 /// Saves an expense through the API, before the app opens.
-Future<String> _createExpense(double amount) async {
+Future<String> _createExpense(double amount) async =>
+    (await _createExpenses(1, amount)).single;
+
+/// Saves [count] expenses through the API, oldest first.
+Future<List<String>> _createExpenses(int count, double amount) async {
   await sl<AuthService>()
       .signInBasic(username: seedEmail, password: seedPassword);
   final account = (await sl<AccountRepository>().getAllAccounts())
       .firstWhere((a) => a.name == 'Cash');
   final category = (await sl<CategoryRepository>().getAll())
       .firstWhere((c) => c.name == 'FOOD');
-  final description = 'E2E Expense ${DateTime.now().microsecondsSinceEpoch}';
-  await sl<TransactionRepository>().create(Transaction.defaultObject()
-    ..transactionType = TransactionType.DEBIT
-    ..name = description
-    ..accountId = account.id!
-    ..categoryId = category.id!
-    ..originalCurrency = account.currency
-    ..originalAmount = amount
-    ..exchangeRate = 1);
-  return description;
+  final prefix = 'E2E Expense ${DateTime.now().microsecondsSinceEpoch}';
+  final descriptions = <String>[];
+  for (var i = 0; i < count; i++) {
+    final description = count == 1 ? prefix : '$prefix no. $i.';
+    await sl<TransactionRepository>().create(Transaction.defaultObject()
+      ..transactionType = TransactionType.DEBIT
+      ..name = description
+      ..accountId = account.id!
+      ..categoryId = category.id!
+      ..originalCurrency = account.currency
+      ..originalAmount = amount
+      ..exchangeRate = 1);
+    descriptions.add(description);
+  }
+  return descriptions;
 }
+
+final Finder _homeList = find.descendant(
+    of: find.byType(DailyTransactionView), matching: find.byType(Scrollable));
+
+final Finder _searchList = find.descendant(
+    of: find.byType(SearchPage), matching: find.byType(ListView));
+
+Finder _searchTile(String description) => find.byWidgetPredicate(
+    (w) => w is SearchHitTile && w.hit.transaction.name == description,
+    description: 'a search result "$description"');
+
+double _scrollOffset(WidgetTester tester, Finder list) =>
+    tester.state<ScrollableState>(list).position.pixels;
+
+/// How many transactions the list of Home, or of Search, has loaded.
+int _loadedCount(WidgetTester tester, {required bool inSearch}) {
+  if (inSearch) {
+    if (_searchList.evaluate().isEmpty) return 0;
+    final list = tester.widget<ListView>(_searchList);
+    return list.childrenDelegate.estimatedChildCount ?? 0;
+  }
+  final list = find.byType(TransactionListWidget);
+  if (list.evaluate().isEmpty) return 0;
+  return tester.widget<TransactionListWidget>(list).transactions.length;
+}
+
+/// Opens Home, scrolls to a transaction on the third page of the list, does
+/// [action] with it, and checks that the list has not moved.
+///
+/// With [inSearch], uses the results of a search instead of Home's list.
+/// With [deletes], the next transaction has to take the place of that one.
+Future<void> _expectListStaysAfter(
+  WidgetTester tester,
+  Future<void> Function(String description) action, {
+  bool deletes = false,
+  bool inSearch = false,
+}) async {
+  // Low enough that 20 transactions, one page, do not fit.
+  tester.view.physicalSize = const Size(800, 900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  final descriptions = await _createExpenses(50, 10);
+  // The newest comes first, so this is number 45 in the list.
+  final tile = inSearch ? _searchTile : _tile;
+  final target = tile(descriptions[5]);
+  await bootToHome(tester);
+  if (inSearch) {
+    await tester.tap(find.byTooltip('Search'));
+    final field = find.widgetWithText(TextField, 'Search transactions...');
+    await waitFor(tester, field);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    // The number that only these transactions have in their description.
+    await tester.enterText(field, descriptions[5].split(' ')[2]);
+  }
+  await waitFor(tester, tile(descriptions.last));
+  final list = inSearch
+      ? find.descendant(of: _searchList, matching: find.byType(Scrollable))
+      : _homeList.first;
+
+  final end = DateTime.now().add(const Duration(seconds: 40));
+  while (target.hitTestable().evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      throw TestFailure('Scrolling does not reach the third page; '
+          '${_loadedCount(tester, inSearch: inSearch)} transactions are loaded');
+    }
+    await tester.drag(list, const Offset(0, -300));
+    await pumpFor(tester, const Duration(milliseconds: 300));
+  }
+  // Lets the scrolling and any loading end.
+  await pumpFor(tester, const Duration(seconds: 2));
+  expect(target.hitTestable(), findsOneWidget);
+  final offset = _scrollOffset(tester, list);
+  final loaded = _loadedCount(tester, inSearch: inSearch);
+  expect(loaded, greaterThan(40));
+
+  await action(descriptions[5]);
+  // Lets the list reload, and any message close.
+  await pumpFor(tester, const Duration(seconds: 5));
+
+  final result = 'Before: offset $offset, $loaded loaded. '
+      'After: offset ${_scrollOffset(tester, list)}, '
+      '${_loadedCount(tester, inSearch: inSearch)} loaded.';
+  debugPrint('List position. $result');
+  if (deletes) expect(target, findsNothing);
+  final expected = deletes ? tile(descriptions[4]) : target;
+  expect(expected.hitTestable(), findsOneWidget,
+      reason: 'The transaction is no longer on screen. $result');
+  expect(_scrollOffset(tester, list), moreOrLessEquals(offset, epsilon: 5),
+      reason: result);
+}
+
+/// Opens the transaction at [tile], and leaves its form with [leave].
+Future<void> _openAndLeave(
+    WidgetTester tester, Finder tile, Future<void> Function() leave) async {
+  await tester.tap(tile);
+  final form = find.byKey(const Key('add_amount_field'));
+  await waitFor(tester, form);
+  // The form loads the transaction again after it opens.
+  await pumpFor(tester, const Duration(seconds: 2));
+  await leave();
+  await _waitUntil(tester, () async => form.evaluate().isEmpty,
+      () => 'The form is still open');
+}
+
+/// Opens the transaction at [tile], changes its amount to 20, and saves it.
+Future<void> _changeAmountTo20(WidgetTester tester, Finder tile) =>
+    _openAndLeave(tester, tile, () async {
+      // The field reads the last two digits as decimals: 20.00.
+      await tester.enterText(find.byKey(const Key('add_amount_field')), '2000');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('add_save_button')));
+    });
 
 /// The Expense figure on Home's balance card.
 double? _shownExpense(WidgetTester tester) {
@@ -391,6 +516,44 @@ void uiIssueScenarios() {
           () => 'Typing RESET and confirming does not send the reset');
       // Lets the error message close, so that it does not outlive the test.
       await pumpFor(tester, const Duration(seconds: 5));
+    });
+
+    group('the list keeps its place after a transaction is', () {
+      testWidgets('opened and closed', (WidgetTester tester) async {
+        await _expectListStaysAfter(tester,
+            (tx) => _openAndLeave(tester, _tile(tx), () => tester.pageBack()));
+      });
+
+      testWidgets('edited and saved', (WidgetTester tester) async {
+        late String edited;
+        late Transaction before;
+        await _expectListStaysAfter(tester, (tx) async {
+          edited = tx;
+          before = tester.widget<TransactionTile>(_tile(tx)).transaction;
+          await _changeAmountTo20(tester, _tile(tx));
+        });
+        final after = tester.widget<TransactionTile>(_tile(edited)).transaction;
+        expect(after, isNot(same(before)),
+            reason: 'The list did not load again');
+        expect(after.originalAmount, 20);
+      });
+
+      testWidgets('deleted', (WidgetTester tester) async {
+        await _expectListStaysAfter(tester, (tx) async {
+          await _openDeleteDialog(tester, tx);
+          await tester.tap(find.widgetWithText(TextButton, 'Yes'));
+        }, deletes: true);
+      });
+
+      testWidgets('edited and saved from Search', (WidgetTester tester) async {
+        late String edited;
+        await _expectListStaysAfter(tester, (tx) async {
+          edited = tx;
+          await _changeAmountTo20(tester, _searchTile(tx));
+        }, inSearch: true);
+        final after = tester.widget<SearchHitTile>(_searchTile(edited));
+        expect(after.hit.transaction.originalAmount, 20);
+      });
     });
 
     testWidgets('the login button has the colour of the app theme',
