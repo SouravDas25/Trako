@@ -110,7 +110,7 @@ class _AnalyticsTouchDetailsState extends State<AnalyticsTouchDetails> {
                           AmountText(
                             amount: v.value,
                             color: widget.kindColor,
-                            fontSize: 11,
+                            fontSize: 12,
                           ),
                         ],
                       ),

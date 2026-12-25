@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:tracko/component/no_accounts_view.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
@@ -18,7 +20,8 @@ class AccountsOverviewPage extends StatefulWidget {
 
 class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
   List<Account> accounts = [];
-  Map<int, double> balances = {};
+  /// Null when the balances could not be loaded.
+  Map<int, double>? balances;
 
   @override
   asyncLoad() async {
@@ -27,7 +30,7 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
       try {
         balances = await sl<AccountRepository>().getAccountBalances();
       } catch (_) {
-        balances = {};
+        balances = null;
       }
       loadCompleteView();
     } catch (e) {
@@ -37,6 +40,10 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
 
   @override
   Widget completeWidget(BuildContext context) {
+    if (accounts.isEmpty) {
+      return const NoAccountsView(hint: 'Add one in Settings > Accounts');
+    }
+    final balances = this.balances;
     return ListView.builder(
       itemCount: accounts.length,
       itemBuilder: (context, i) {
@@ -102,7 +109,7 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
                         Text(
                           accounts[i].currency,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: Theme.of(context).hintColor,
                           ),
                         ),
@@ -110,7 +117,7 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
                     ),
                   ),
                   AmountText(
-                    amount: balances[id] ?? 0.0,
+                    amount: balances == null ? null : balances[id] ?? 0.0,
                     currencyCode: accounts[i].currency,
                   ),
                   SizedBox(width: 4),
@@ -130,41 +137,7 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Theme.of(context).disabledColor.withOpacity(0.05),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.account_balance_wallet_rounded,
-              size: 48,
-              color: Theme.of(context).disabledColor.withOpacity(0.5),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            "No accounts found",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).hintColor,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "Tap + to create a new account",
-            style: TextStyle(
-              fontSize: 14,
-              color: Theme.of(context).disabledColor,
-            ),
-          ),
-        ],
-      ),
-    );
+    return LoadErrorView(
+        message: 'Could not load your accounts.', onRetry: retryLoad);
   }
 }

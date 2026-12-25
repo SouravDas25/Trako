@@ -33,6 +33,9 @@ class _TransactionListPageState extends State<TransactionListPage>
   late TabController _tabController;
   int _selectedYear = DateTime.now().year;
 
+  /// Changes when the views have to load their data again.
+  int _reloads = 0;
+
   @override
   void initState() {
     super.initState();
@@ -93,6 +96,7 @@ class _TransactionListPageState extends State<TransactionListPage>
         ),
         Expanded(
           child: TabBarView(
+            key: ValueKey(_reloads),
             physics: const NeverScrollableScrollPhysics(),
             controller: _tabController,
             children: [
@@ -139,7 +143,7 @@ class _TransactionListPageState extends State<TransactionListPage>
                 '/history',
                 arguments: {'initialFilter': 'DELETE'},
               );
-              if (changed == true && mounted) setState(() {});
+              if (changed == true && mounted) setState(() => _reloads++);
             },
           ),
           if (widget.initialAccountIds != null &&
@@ -164,8 +168,8 @@ class _TransactionListPageState extends State<TransactionListPage>
       body: content,
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Navigator.pushNamed(context, '/add_item');
-          setState(() {});
+          final saved = await Navigator.pushNamed(context, '/add_item');
+          if (saved == true && mounted) setState(() => _reloads++);
         },
         child: const Icon(Icons.add),
       ),

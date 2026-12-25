@@ -103,7 +103,7 @@ class TransactionListWidget extends StatelessWidget {
             child: Text(
               currentHuman,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.bold,
                 color: Theme.of(context).hintColor,
                 letterSpacing: 1.0,

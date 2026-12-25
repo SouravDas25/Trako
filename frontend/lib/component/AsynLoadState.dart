@@ -46,6 +46,12 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
 
   asyncLoad();
 
+  /// Shows the loading view and loads again, after a failed load.
+  void retryLoad() {
+    setState(() => __isLoading = true);
+    asyncLoad();
+  }
+
   Widget fallbackWidget(BuildContext context);
 
   Widget completeWidget(BuildContext context);

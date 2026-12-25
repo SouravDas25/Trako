@@ -134,11 +134,11 @@ void useTallViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-/// Fills in the form that Home's + button opens, presses Save, and returns the
-/// description of the new expense.
-Future<String> submitTransactionFromHome(WidgetTester tester) async {
-  // Open the New Transaction page from the home app bar.
-  final addButton = find.byKey(const Key('home_add_button'));
+/// Fills in the form that [addButton] opens (by default Home's + button),
+/// presses Save, and returns the description of the new expense.
+Future<String> submitTransactionFromHome(WidgetTester tester,
+    {Finder? addButton}) async {
+  addButton ??= find.byKey(const Key('home_add_button'));
   await waitFor(tester, addButton);
   await tester.tap(addButton);
   await waitFor(tester, find.byKey(const Key('add_amount_field')),

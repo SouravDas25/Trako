@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/account.dart';
@@ -317,12 +318,12 @@ class AnalyticsController extends ChangeNotifier {
           e.type == DioExceptionType.receiveTimeout) {
         _error = 'Connection timed out';
       } else {
-        _error = e.message ?? e.toString();
+        _error = ErrorUtil.message(e);
       }
       notifyListeners();
     } catch (e) {
       _loading = false;
-      _error = e.toString();
+      _error = ErrorUtil.message(e);
       _groupedSeries = const [];
       _seriesMaxY = 0.0;
       _periodStart = null;

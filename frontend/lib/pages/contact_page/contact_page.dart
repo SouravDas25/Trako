@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:tracko/component/load_error_view.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/ContactDialog.dart';
@@ -28,9 +30,12 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
 
   @override
   asyncLoad() async {
-    await initData();
-    this.loadCompleteView();
-    return null;
+    try {
+      await initData();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   Future<void> initData() async {
@@ -45,7 +50,7 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
       }
     } catch (e) {
       if (this.mounted) {
-        FlushDialog.flash(context, "Error", e.toString());
+        FlushDialog.flash(context, "Error", ErrorUtil.message(e));
       }
     }
     setState(() {
@@ -139,9 +144,8 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
   Widget fallbackWidget(BuildContext context) {
     return Screen(
       titleName: "Contacts",
-      body: Center(
-        child: Text("No contacts found."),
-      ),
+      body: LoadErrorView(
+          message: 'Could not load your contacts.', onRetry: retryLoad),
     );
   }
 }

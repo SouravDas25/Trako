@@ -137,11 +137,11 @@ class StatsCategoryList extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 10),
                                   SizedBox(
-                                    width: 42,
+                                    width: 48,
                                     child: Text(
                                       '${(percentage * 100).toStringAsFixed(1)}%',
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         color: Theme.of(context).hintColor,
                                         fontWeight: FontWeight.w500,
                                       ),

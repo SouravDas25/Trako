@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
@@ -49,23 +50,25 @@ class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
           _isLoading = false;
         });
         _refreshController.refreshCompleted();
+        loadCompleteView();
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      _isLoading = false;
+      if (!mounted) return;
       _refreshController.refreshFailed();
+      loadFallbackView();
     }
   }
 
   @override
   asyncLoad() async {
     await refresh();
-    loadCompleteView();
   }
 
   @override
   Widget completeWidget(BuildContext context) {
     final hintStyle = TextStyle(
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: FontWeight.w600,
       color: Theme.of(context).hintColor,
     );
@@ -144,7 +147,7 @@ class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
                     Text(
                       "${summary.count} txns",
                       style: TextStyle(
-                          fontSize: 10, color: Theme.of(context).hintColor),
+                          fontSize: 12, color: Theme.of(context).hintColor),
                     ),
                   ],
                 ),
@@ -185,6 +188,7 @@ class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Center(child: Text("No Data"));
+    return LoadErrorView(
+        message: 'Could not load the summary.', onRetry: retryLoad);
   }
 }

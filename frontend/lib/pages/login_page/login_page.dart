@@ -233,14 +233,15 @@ class _LoginPage extends State<LoginForm> {
         (!_waitingForBrowser || reopen);
     // Looks like the Login button when it is the only way to log in.
     final primary = !_options.localLoginEnabled;
+    final color = Theme.of(context).colorScheme.primary;
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
         key: const Key('login_external'),
         style: OutlinedButton.styleFrom(
-          foregroundColor: primary ? Colors.white : Colors.teal,
-          backgroundColor: primary ? Colors.teal : null,
-          side: const BorderSide(color: Colors.teal),
+          foregroundColor: primary ? Colors.white : color,
+          backgroundColor: primary ? color : null,
+          side: BorderSide(color: color),
           textStyle: const TextStyle(
             fontFamily: 'Inter',
             fontSize: 18,
@@ -263,7 +264,7 @@ class _LoginPage extends State<LoginForm> {
       padding: EdgeInsets.only(top: 20),
       child: Column(
         children: [
-          CircularProgressIndicator(color: Colors.teal),
+          CircularProgressIndicator(),
           SizedBox(height: 24),
           Text(
             'Logging you in…',
@@ -357,7 +358,7 @@ class _LoginPage extends State<LoginForm> {
               child: ElevatedButton(
                 key: const Key('login_submit'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16.0),
                   shape: RoundedRectangleBorder(

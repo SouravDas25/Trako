@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/pages/login_page/login_page.dart';
 import 'package:tracko/services/api_client.dart';
@@ -78,7 +79,7 @@ class _BackendSetupPageState extends State<BackendSetupPage> {
       }
     } catch (e) {
       setState(() {
-        _error = "Failed to connect: ${e.toString()}";
+        _error = "Failed to connect: ${ErrorUtil.message(e)}";
       });
     } finally {
       if (mounted) {

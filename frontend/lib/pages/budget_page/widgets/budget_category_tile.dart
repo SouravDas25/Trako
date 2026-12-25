@@ -48,19 +48,24 @@ class BudgetCategoryTile extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  category.categoryName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    category.categoryName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
+                SizedBox(width: 8),
                 Text(
                   category.remainingBalance >= 0
                       ? '${CommonUtil.toCurrency(category.remainingBalance)} left'
                       : '${CommonUtil.toCurrency(category.remainingBalance.abs())} over',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: category.remainingBalance >= 0
                         ? Colors.green[700]
                         : Colors.red[700],
@@ -73,16 +78,16 @@ class BudgetCategoryTile extends StatelessWidget {
             Row(
               children: [
                 Text("Budget ",
-                    style: TextStyle(fontSize: 10, color: Colors.grey[600])),
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
                 Text(CommonUtil.toCurrency(category.allocatedAmount),
                     style:
-                        TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 Spacer(),
                 Text("Spent ",
-                    style: TextStyle(fontSize: 10, color: Colors.grey[600])),
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
                 Text(CommonUtil.toCurrency(category.actualSpent),
                     style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: spentColor)),
               ],

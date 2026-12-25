@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/transaction_history_entry.dart';
@@ -105,7 +106,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
       setState(() => _isLoading = false);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load history: $e')),
+        SnackBar(content: Text('Failed to load history: ${ErrorUtil.message(e)}')),
       );
     }
   }
@@ -127,7 +128,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
       setState(() => _isLoadingMore = false);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load more: $e')),
+        SnackBar(content: Text('Failed to load more: ${ErrorUtil.message(e)}')),
       );
     }
   }
@@ -177,7 +178,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to $actionWord: $e')),
+        SnackBar(content: Text('Failed to $actionWord: ${ErrorUtil.message(e)}')),
       );
     }
   }

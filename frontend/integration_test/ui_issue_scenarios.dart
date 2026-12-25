@@ -154,9 +154,9 @@ Future<void> _bootToLogin(WidgetTester tester) async {
   await waitFor(tester, find.byKey(const Key('login_submit')));
 }
 
-/// One test per known UI problem. Each one fails until its problem is fixed.
+/// One test per UI problem that the app once had.
 void uiIssueScenarios() {
-  group('Known UI issues', () {
+  group('Fixed UI issues', () {
     setUpAll(() async {
       await setupDI();
       sl<ApiClient>().dio.interceptors.insert(
@@ -203,6 +203,24 @@ void uiIssueScenarios() {
             before + 300);
         await _expectExpenseMatchesApi(tester);
       });
+    });
+
+    testWidgets('a transaction added from an account is listed there',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await bootToHome(tester);
+      await _openTab(tester, 'Accounts');
+      await waitFor(tester, find.text('Cash'));
+      await tester.tap(find.text('Cash'));
+      final addButton = find.byType(FloatingActionButton);
+      await waitFor(tester, addButton);
+      await waitFor(tester, find.byType(TransactionListWidget));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+
+      final description =
+          await submitTransactionFromHome(tester, addButton: addButton);
+      await waitFor(tester, _tile(description));
+      await _expectExpenseMatchesApi(tester);
     });
 
     testWidgets('a deleted transaction leaves the list and the balance card',
@@ -362,6 +380,17 @@ void uiIssueScenarios() {
               .last);
       await pumpFor(tester, const Duration(seconds: 2));
       expect(resetSent, isFalse);
+
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(AlertDialog), matching: find.byType(TextField)),
+          'RESET');
+      await pumpFor(tester, const Duration(milliseconds: 300));
+      await tester.tap(find.widgetWithText(TextButton, 'Yes'));
+      await _waitUntil(tester, () async => resetSent,
+          () => 'Typing RESET and confirming does not send the reset');
+      // Lets the error message close, so that it does not outlive the test.
+      await pumpFor(tester, const Duration(seconds: 5));
     });
 
     testWidgets('the login button has the colour of the app theme',

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
+import 'package:tracko/component/load_error_view.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
@@ -33,6 +35,10 @@ class SmartTransactionList extends StatefulWidget {
   final Widget? headerWidget;
   final Function(DateTime newMonth)? onMonthChanged;
 
+  /// Called whenever the list loads again from the start, so that figures shown
+  /// with it can do the same.
+  final VoidCallback? onRefresh;
+
   const SmartTransactionList({
     Key? key,
     this.accountIds,
@@ -44,6 +50,7 @@ class SmartTransactionList extends StatefulWidget {
     this.endDate,
     this.headerWidget,
     this.onMonthChanged,
+    this.onRefresh,
   }) : super(key: key);
 
   @override
@@ -55,6 +62,7 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
   final ScrollController _scrollController = ScrollController();
   List<Transaction> _transactions = [];
   bool _isLoading = true;
+  String? _error;
   bool _hasMore = true;
   bool _isLoadingMore = false;
   int _currentPage = 0;
@@ -110,7 +118,13 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
   Future<void> refresh() async {
     try {
       AppLog.d('[SmartTransactionList] refresh started');
-      if (mounted) setState(() => _isLoading = true);
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _error = null;
+        });
+      }
+      widget.onRefresh?.call();
       await _loadData(isRefresh: true);
       if (mounted) {
         setState(() => _isLoading = false);
@@ -120,7 +134,12 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
       AppLog.d('[SmartTransactionList] refresh success');
     } catch (e, stack) {
       AppLog.d('[SmartTransactionList] refresh error: $e\n$stack');
-      if (mounted) setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasMore = false;
+        _error = ErrorUtil.message(e);
+      });
       _refreshController.refreshFailed();
     }
   }
@@ -306,16 +325,18 @@ class _SmartTransactionListState extends State<SmartTransactionList> {
                 ),
               ),
             )
+          else if (_error != null)
+            SliverToBoxAdapter(
+              child: LoadErrorView(message: _error!, onRetry: refresh),
+            )
           else
             TransactionListWidget(
               transactions: _transactions,
               hasMore: _hasMore,
               isSliver: true,
               parent: this,
-              onDelete: (t) async {
-                await TransactionController.deleteById(t.id ?? 0);
-                await refresh();
-              },
+              // The tile has already deleted the transaction.
+              onDelete: (_) => refresh(),
             ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 80)),
         ],

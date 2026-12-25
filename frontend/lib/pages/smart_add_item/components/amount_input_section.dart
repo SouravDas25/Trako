@@ -48,7 +48,7 @@ class AmountInputSection extends StatelessWidget {
           Text(
             "Amount",
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Theme.of(context).hintColor,
               letterSpacing: 0.5,
@@ -119,7 +119,7 @@ class AmountInputSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Text("Exchange Rate:", style: TextStyle(fontSize: 11)),
+              const Text("Exchange Rate:", style: TextStyle(fontSize: 12)),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
@@ -144,7 +144,7 @@ class AmountInputSection extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text("Converted:", style: TextStyle(fontSize: 11)),
+              const Text("Converted:", style: TextStyle(fontSize: 12)),
               Text(
                 "$baseCurrency ${convertedAmount.toStringAsFixed(2)}",
                 style: TextStyle(

@@ -1,3 +1,4 @@
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
@@ -52,6 +53,7 @@ class _SettingsPage extends State<SettingsPage> {
     DeleteDialog.show(
         context: context,
         title: "Reset Data",
+        confirmWord: "RESET",
         message:
             "Are you sure you want to delete ALL your data? This action cannot be undone.",
         deleteCallback: () async {
@@ -63,7 +65,7 @@ class _SettingsPage extends State<SettingsPage> {
           } catch (e) {
             Navigator.pop(context); // Hide loading
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Failed to reset data: $e')),
+              SnackBar(content: Text('Failed to reset data: ${ErrorUtil.message(e)}')),
             );
           }
         });
@@ -86,7 +88,7 @@ class _SettingsPage extends State<SettingsPage> {
           } catch (e) {
             Navigator.pop(context); // Hide loading
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Failed to reset transactions: $e')),
+              SnackBar(content: Text('Failed to reset transactions: ${ErrorUtil.message(e)}')),
             );
           }
         });
