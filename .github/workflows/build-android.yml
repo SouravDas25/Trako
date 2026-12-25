@@ -1,0 +1,119 @@
+name: Build Android app
+
+# Builds trako-android.apk. Called by the release, and by pull requests that touch
+# the Android build.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version that the app shows
+        type: string
+        required: true
+      version_code:
+        description: Android only installs an update over a lower or equal number
+        type: number
+        required: true
+      release_key:
+        description: Sign with the permanent key. Otherwise a new key is made, only to check the build.
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - frontend/android/**
+      - frontend/pubspec.yaml
+      - scripts/create_android_key.py
+      - .github/workflows/build-android.yml
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version || 'check' }}
+      VERSION_CODE: ${{ inputs.version_code || 1 }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the permanent signing key
+        if: inputs.release_key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The signing key is missing. Run: python scripts/create_android_key.py"
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/key"
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/key/trako.p12"
+          echo "$PASSWORD" > "$RUNNER_TEMP/key/password.txt"
+
+      - name: Make a key for this check only
+        if: ${{ !inputs.release_key }}
+        run: python3 scripts/create_android_key.py --no-upload --folder "$RUNNER_TEMP/key"
+
+      - name: Configure signing
+        run: |
+          PASSWORD=$(cat "$RUNNER_TEMP/key/password.txt")
+          echo "::add-mask::$PASSWORD"
+          cat > frontend/android/keystore.properties <<END
+          storeFile=$RUNNER_TEMP/key/trako.p12
+          storePassword=$PASSWORD
+          keyAlias=trako
+          keyPassword=$PASSWORD
+          END
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # Fixed, because newer versions of Flutter stop supporting the versions of
+      # Gradle, Kotlin and the Android plugin in frontend/android.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.10
+          cache: true
+
+      - name: Build the app
+        working-directory: frontend
+        run: >-
+          flutter build apk --release
+          --dart-define=IS_PRODUCTION=true
+          --build-name="$VERSION"
+          --build-number="$VERSION_CODE"
+
+      - name: Check the signature and the version
+        run: |
+          mv frontend/build/app/outputs/flutter-apk/app-release.apk trako-android.apk
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --print-certs trako-android.apk | tee signature.txt
+          grep -q "certificate DN: CN=Trako" signature.txt
+          "$TOOLS/aapt2" dump badging trako-android.apk | tee badging.txt | grep -E "^(package|minSdkVersion|targetSdkVersion|native-code)"
+          grep -q "versionCode='$VERSION_CODE' versionName='$VERSION'" badging.txt
+          ls -lh trako-android.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trako-android
+          path: trako-android.apk
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/key" frontend/android/keystore.properties

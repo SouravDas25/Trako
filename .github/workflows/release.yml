@@ -1,5 +1,11 @@
 name: Build & Release Trako
 
+# Each push to main waits for an hour. Then only the newest one is released, so
+# that commits which follow each other closely become one release. To release
+# without the wait, start this workflow by hand.
+#
+# The hour is the wait timer of the "release-wait" environment, in the settings of
+# the repository. The "release" branch is at the last released commit.
 on:
   push:
     branches:
@@ -10,7 +16,33 @@ permissions:
   contents: write
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'release-wait' || 'release-now' }}
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      tag: ${{ steps.check.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for something new to release
+        id: check
+        run: |
+          MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
+          RELEASED=$(git ls-remote origin refs/heads/release | cut -f1)
+          if [ "$GITHUB_SHA" != "$MAIN" ]; then
+            echo "::notice::Not released: this is not the newest commit on main."
+          elif [ "$GITHUB_SHA" = "$RELEASED" ]; then
+            echo "::notice::Not released: this commit already is."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=v$(date +'%Y.%m.%d')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
   backend-test:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -28,6 +60,8 @@ jobs:
         working-directory: backend
 
   cli-test:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -60,7 +94,7 @@ jobs:
   # Built inside a Debian 11 (Bullseye) container → GLIBC 2.31
   # Compatible with: Ubuntu 20.04+, Debian 11+, RHEL 9+, Fedora 34+, etc.
   build-linux:
-    needs: [backend-test, cli-test]
+    needs: [gate, backend-test, cli-test]
     runs-on: ubuntu-22.04
     container:
       image: python:3.10-slim-bullseye
@@ -70,9 +104,7 @@ jobs:
 
       - name: Write build version
         run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          DATE=$(date +'%Y.%m.%d')
-          echo "BUILD_VERSION = 'v${DATE}-${SHORT_SHA}'" > cli/core/_build_version.py
+          echo "BUILD_VERSION = '${{ needs.gate.outputs.tag }}'" > cli/core/_build_version.py
 
       - name: Install build dependencies
         run: |
@@ -101,7 +133,7 @@ jobs:
   # Intel (x86_64): macos-15-intel for older Mac support
   # Apple Silicon (arm64): macos-15 for M1/M2/M3+ Macs
   build-macos:
-    needs: [backend-test, cli-test]
+    needs: [gate, backend-test, cli-test]
     strategy:
       matrix:
         include:
@@ -117,9 +149,7 @@ jobs:
 
       - name: Write build version
         run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          DATE=$(date +'%Y.%m.%d')
-          echo "BUILD_VERSION = 'v${DATE}-${SHORT_SHA}'" > cli/core/_build_version.py
+          echo "BUILD_VERSION = '${{ needs.gate.outputs.tag }}'" > cli/core/_build_version.py
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -147,7 +177,7 @@ jobs:
   # Python 3.10 supports Windows 8.1+
   # (Python 3.12+ dropped Windows 7/8 support)
   build-windows:
-    needs: [backend-test, cli-test]
+    needs: [gate, backend-test, cli-test]
     runs-on: windows-latest
 
     steps:
@@ -155,9 +185,7 @@ jobs:
 
       - name: Write build version
         run: |
-          $SHORT_SHA = "${{ github.sha }}".Substring(0, 7)
-          $DATE = Get-Date -Format "yyyy.MM.dd"
-          "BUILD_VERSION = 'v${DATE}-${SHORT_SHA}'" | Out-File -FilePath cli\core\_build_version.py -Encoding utf8
+          "BUILD_VERSION = '${{ needs.gate.outputs.tag }}'" | Out-File -FilePath cli\core\_build_version.py -Encoding utf8
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -181,20 +209,27 @@ jobs:
           name: trako-windows
           path: dist/trako.exe
 
+  # ── Android app ──────────────────────────────────────────────────────
+  build-android:
+    needs: [gate, backend-test, cli-test]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-android.yml
+    with:
+      version: ${{ needs.gate.outputs.tag }}
+      version_code: ${{ github.run_number }}
+      release_key: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
   # ── Docker image ──────────────────────────────────────────────────────
   docker:
-    needs: [backend-test, cli-test]
+    needs: [gate, backend-test, cli-test]
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Generate version tag
-        id: version
-        run: |
-          SHORT_SHA=$(git rev-parse --short HEAD)
-          DATE=$(date +'%Y.%m.%d')
-          echo "tag=v${DATE}-${SHORT_SHA}" >> $GITHUB_OUTPUT
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -211,7 +246,7 @@ jobs:
         with:
           images: sd25/trako
           tags: |
-            type=raw,value=${{ steps.version.outputs.tag }}
+            type=raw,value=${{ needs.gate.outputs.tag }}
             type=raw,value=latest
 
       - name: Build and push Docker image
@@ -224,20 +259,13 @@ jobs:
 
   # ── Release ──────────────────────────────────────────────────────────
   release:
-    needs: [build-linux, build-macos, build-windows]
+    needs: [gate, build-linux, build-macos, build-windows, build-android]
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Generate version from commit
-        id: version
-        run: |
-          SHORT_SHA=$(git rev-parse --short HEAD)
-          DATE=$(date +'%Y.%m.%d')
-          echo "tag=v${DATE}-${SHORT_SHA}" >> $GITHUB_OUTPUT
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -252,16 +280,22 @@ jobs:
           mv artifacts/trako-macos-x86_64/trako trako-macos-x86_64
           mv artifacts/trako-macos-arm64/trako trako-macos-arm64
           mv artifacts/trako-windows/trako.exe trako-windows-x86_64.exe
+          mv artifacts/trako-android/trako-android.apk trako-android.apk
           chmod +x trako-linux-x86_64 trako-macos-x86_64 trako-macos-arm64
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Trako CLI ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.gate.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Trako ${{ needs.gate.outputs.tag }}
           generate_release_notes: true
           files: |
+            trako-android.apk
             trako-linux-x86_64
             trako-macos-x86_64
             trako-macos-arm64
             trako-windows-x86_64.exe
+
+      - name: Move the release branch to this commit
+        run: git push origin "$GITHUB_SHA:refs/heads/release"

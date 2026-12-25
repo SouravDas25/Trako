@@ -25,6 +25,18 @@ graph LR
 | REST API | `backend/` | Spring Boot, Liquibase, JWT |
 | CLI | `cli/` | Python, Typer, Rich |
 
+## Install the Android App
+
+Open [trako-android.apk](https://github.com/SouravDas25/Trako/releases/latest/download/trako-android.apk) on your phone (Android 7 or later) and allow the browser to install apps. To update, install the newest file over the old app.
+
+An app that you built yourself has another signature, so uninstall it first.
+
+## Releases
+
+A release has the Android app and the CLI. It is made an hour after the last push to `main`, so that several commits share one. To release at once, run the *Build & Release Trako* workflow by hand. The `release` branch is at the last released commit.
+
+The Android app needs a signing key, which `python scripts/create_android_key.py` creates once.
+
 ## Install the CLI
 
 Download the latest binary from [GitHub Releases](https://github.com/SouravDas25/Tracko/releases/latest) — no Python needed.
