@@ -128,9 +128,7 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
                   iconBuilder: (_) => Icons.date_range_outlined,
                   onSelected: (val) => widget
                       .onDatePresetChanged(val ?? DateRangePreset.thisMonth),
-                  triggerLabelBuilder: (val) =>
-                      val != null ? _presetLabel(val) : 'This Month',
-                  isExpanded: true,
+                  clearable: false,
                 ),
               ),
               const SizedBox(width: 8),
@@ -157,7 +155,7 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
       onTap: () => setState(() => _expanded = !_expanded),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: 40,
+        height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: _hasActiveFilters
@@ -201,10 +199,10 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
                 ),
                 child: Text(
                   '$_activeFilterCount',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onPrimary,
                   ),
                 ),
               ),
@@ -231,6 +229,7 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Account + Category side by side
           Row(
@@ -244,7 +243,6 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
                   iconBuilder: (a) => Icons.account_balance_wallet_outlined,
                   onSelected: widget.onAccountChanged,
                   allItemsLabel: 'All Accounts',
-                  isExpanded: true,
                 ),
               ),
               const SizedBox(width: 8),
@@ -257,7 +255,6 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
                   iconBuilder: (c) => Icons.category_outlined,
                   onSelected: widget.onCategoryChanged,
                   allItemsLabel: 'All Categories',
-                  isExpanded: true,
                 ),
               ),
             ],
@@ -304,8 +301,9 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
               child: Text(
                 _granularityLabel(g),
                 style: TextStyle(
-                  color:
-                      isSelected ? Colors.white : Theme.of(context).hintColor,
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).hintColor,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -372,7 +370,8 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
   // ---------------------------------------------------------------------------
 
   Widget _buildGroupByChips(BuildContext context) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Group by',
@@ -382,17 +381,19 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
             fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(width: 10),
-        ...GroupByMode.values.map((mode) {
-          final isSelected = widget.groupBy == mode;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: GestureDetector(
+        const SizedBox(height: 6),
+        // Wraps, because the chips do not fit in one line on a small phone.
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: GroupByMode.values.map((mode) {
+            final isSelected = widget.groupBy == mode;
+            return GestureDetector(
               onTap: () => widget.onGroupByChanged(mode),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? Theme.of(context).primaryColor
@@ -407,16 +408,17 @@ class _AnalyticsFilterSectionState extends State<AnalyticsFilterSection>
                 child: Text(
                   _groupByLabel(mode),
                   style: TextStyle(
-                    color:
-                        isSelected ? Colors.white : Theme.of(context).hintColor,
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).hintColor,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
                 ),
               ),
-            ),
-          );
-        }),
+            );
+          }).toList(),
+        ),
       ],
     );
   }

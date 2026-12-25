@@ -84,7 +84,7 @@ class _AccountsOverviewPageState extends AsyncLoadState<AccountsOverviewPage> {
                       child: Text(
                         CommonUtil.getInitials(accounts[i].name),
                         style: TextStyle(
-                          color: Colors.white,
+                          color: Theme.of(context).colorScheme.onPrimary,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),

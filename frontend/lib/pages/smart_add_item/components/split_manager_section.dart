@@ -82,7 +82,7 @@ class SplitManagerSection extends StatelessWidget {
                             child: Text(
                               CommonUtil.getInitials(contact.name),
                               style: TextStyle(
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 10,
                               ),
@@ -179,7 +179,7 @@ class SplitManagerSection extends StatelessWidget {
                             child: Text(
                               CommonUtil.getInitials(name),
                               style: TextStyle(
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),

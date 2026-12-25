@@ -321,8 +321,8 @@ class _FilterPanelState extends State<FilterPanel> {
       ),
       child: Text(
         '${widget.filters.activeCount}',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onPrimary,
           fontSize: 12,
           fontWeight: FontWeight.bold,
         ),

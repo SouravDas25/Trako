@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:another_flushbar/flushbar.dart';
 import 'package:dio/dio.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
@@ -14,11 +16,16 @@ import 'package:tracko/di/di.dart';
 import 'package:tracko/main.dart' as app;
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/pages/account_page/accounts_overview_page.dart';
+import 'package:tracko/pages/analytics_page/components/series_legend.dart';
 import 'package:tracko/pages/budget_page/budget_page.dart';
 import 'package:tracko/pages/budget_page/widgets/budget_category_tile.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/search_page/search_page.dart';
+import 'package:tracko/pages/stats_page/category_transactions_page.dart';
+import 'package:tracko/pages/stats_page/components/stats_category_list.dart';
 import 'package:tracko/pages/transaction_list_page/daily_transaction_view.dart';
+import 'package:tracko/pages/transaction_list_page/monthly_summary_view.dart';
+import 'package:tracko/pages/transaction_list_page/yearly_summary_view.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/category_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
@@ -241,6 +248,13 @@ Future<void> _openTab(WidgetTester tester, String label) async {
   await pumpFor(tester, const Duration(milliseconds: 500));
 }
 
+/// Makes the open page as narrow as a phone. A row that does not fit then fails
+/// the test by itself.
+Future<void> _usePhoneWidth(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 780);
+  await pumpFor(tester, const Duration(milliseconds: 500));
+}
+
 Future<void> _openDeleteDialog(WidgetTester tester, String description) async {
   await waitFor(tester, _tile(description));
   await tester.drag(_tile(description), const Offset(-500, 0));
@@ -271,6 +285,13 @@ List<String> _textsSmallerThan(double minimum, Finder area) {
     check((element.widget as RichText).text, 14);
   }
   return tooSmall.toList();
+}
+
+/// The WCAG contrast ratio. Text needs at least 4.5 to be easy to read.
+double _contrast(Color a, Color b) {
+  final first = a.computeLuminance();
+  final second = b.computeLuminance();
+  return (max(first, second) + 0.05) / (min(first, second) + 0.05);
 }
 
 Future<void> _bootToLogin(WidgetTester tester) async {
@@ -556,7 +577,74 @@ void uiIssueScenarios() {
       });
     });
 
-    testWidgets('the login button has the colour of the app theme',
+    group('on a phone', () {
+      testWidgets('all of the Stats filters are in view',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await _createExpense(100);
+        await bootToHome(tester);
+        await _openTab(tester, 'Stats');
+        await _usePhoneWidth(tester);
+        await waitFor(tester, find.byType(PieChart));
+
+        expect(find.text('All Accounts').hitTestable(), findsOneWidget);
+        expect(find.text('Custom').hitTestable(), findsOneWidget);
+        // The header names the kind too, so it is there twice once chosen.
+        expect(find.text('Income'), findsOneWidget);
+        await tester.tap(find.text('Income'));
+        await pumpFor(tester, const Duration(seconds: 1));
+        expect(find.text('Income'), findsNWidgets(2));
+      });
+
+      testWidgets('all of the Analytics filters are in view',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await _createExpense(100);
+        await bootToHome(tester);
+        await _openTab(tester, 'Analytics');
+        await _usePhoneWidth(tester);
+        await waitFor(tester, find.byType(LineChart));
+
+        await tester.tap(find.text('Filters'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        expect(find.text('All Accounts').hitTestable(), findsOneWidget);
+        expect(find.text('All Categories').hitTestable(), findsOneWidget);
+
+        await tester.tap(find.text('Description'));
+        await waitFor(tester, find.byType(LineChart));
+        final legend = find.descendant(
+            of: find.byType(SeriesLegend), matching: find.byType(Wrap));
+        await waitFor(tester, legend);
+      });
+    });
+
+    testWidgets('a category opens on the tab that matches the Stats period',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await _createExpense(100);
+      await bootToHome(tester);
+      await _openTab(tester, 'Stats');
+      final category = find.descendant(
+          of: find.byType(StatsCategoryList), matching: find.text('FOOD'));
+
+      await waitFor(tester, category);
+      await tester.tap(category);
+      await waitFor(tester, find.byType(CategoryTransactionsPage));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.byType(MonthlySummaryView), findsOneWidget);
+
+      await tester.pageBack();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.text('Y'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await waitFor(tester, category);
+      await tester.tap(category);
+      await waitFor(tester, find.byType(CategoryTransactionsPage));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.byType(YearlySummaryView), findsOneWidget);
+    });
+
+    testWidgets('the login button is teal like the app, with readable text',
         (WidgetTester tester) async {
       await _bootToLogin(tester);
       final finder = find.byKey(const Key('login_submit'));
@@ -565,6 +653,18 @@ void uiIssueScenarios() {
       final colour = button.style?.backgroundColor?.resolve({}) ??
           theme.colorScheme.primary;
       expect(colour.value, theme.colorScheme.primary.value);
+
+      double hue(Color c) => HSLColor.fromColor(c).hue;
+      expect(hue(colour), closeTo(hue(Colors.teal), 15));
+
+      final label = tester.widget<RichText>(
+          find.descendant(of: finder, matching: find.byType(RichText)));
+      expect(_contrast(label.text.style!.color!, colour),
+          greaterThanOrEqualTo(4.5));
+
+      // Icons and headings all over the app are drawn in this colour.
+      expect(_contrast(theme.primaryColor, theme.scaffoldBackgroundColor),
+          greaterThanOrEqualTo(4.5));
     });
   });
 }

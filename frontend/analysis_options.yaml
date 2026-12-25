@@ -14,6 +14,13 @@ analyzer:
     - lib/**/*.jorm.dart
     - lib/**/*.g.dart
     - test/**
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
   errors:
     todo: ignore
     deprecated_member_use: ignore

@@ -247,12 +247,15 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
             onPressed: isCustom ? null : () => _controller.shiftDateRange(-1),
             splashRadius: 20,
           ),
-          Text(
-            _controller.formattedDateRange,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).textTheme.bodyLarge?.color,
+          Flexible(
+            child: Text(
+              _controller.formattedDateRange,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).textTheme.bodyLarge?.color,
+              ),
             ),
           ),
           IconButton(

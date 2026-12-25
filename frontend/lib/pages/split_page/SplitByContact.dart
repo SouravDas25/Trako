@@ -262,7 +262,7 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                         child: Text(
                           CommonUtil.getInitials(item.transaction?.name ?? ''),
                           style: TextStyle(
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),

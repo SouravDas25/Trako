@@ -12,6 +12,9 @@ const double _kPointSpacing = 50.0;
 const double _kMinPointSpacing = 20.0;
 const double _kMaxPointSpacing = 120.0;
 
+/// The space above the plot, for the zoom buttons and the highest amount.
+const double _kTopSpace = 32.0;
+
 /// Data for a single touched point across all series.
 class TouchedPointData {
   final int xIndex;
@@ -333,7 +336,7 @@ class _StatsLineChartState extends State<StatsLineChart> {
               HorizontalScrollContainer(
                 controller: _scrollCtrl,
                 width: chartWidth,
-                height: 220,
+                height: 220 + _kTopSpace,
                 onCtrlScroll: _applyZoomDelta,
                 child: LineChart(
                   LineChartData(
@@ -465,7 +468,11 @@ class _StatsLineChartState extends State<StatsLineChart> {
                     maxX: maxX,
                     minY: 0,
                     maxY: maxY,
-                    gridData: FlGridData(show: true, drawVerticalLine: false),
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      horizontalInterval: leftInterval,
+                    ),
                     borderData: FlBorderData(show: false),
                     titlesData: FlTitlesData(
                       rightTitles: AxisTitles(
@@ -488,7 +495,10 @@ class _StatsLineChartState extends State<StatsLineChart> {
                         ),
                       ),
                       topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false)),
+                        axisNameWidget: SizedBox.shrink(),
+                        axisNameSize: _kTopSpace,
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
                       leftTitles: const AxisTitles(
                         sideTitles:
                             SideTitles(showTitles: false, reservedSize: 0),
@@ -527,10 +537,10 @@ class _StatsLineChartState extends State<StatsLineChart> {
                   ),
                 ),
               ),
-              // Zoom buttons overlay
+              // Zoom buttons, in the space above the plot
               Positioned(
-                top: 4,
-                right: 4,
+                top: 0,
+                right: 0,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -165,6 +165,9 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
   final String Function(T?)? triggerLabelBuilder;
   final bool isExpanded;
 
+  /// Whether the user can go back to no value, shown as [allItemsLabel].
+  final bool clearable;
+
   const AppBottomSheetPicker({
     Key? key,
     required this.value,
@@ -176,6 +179,7 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
     this.allItemsLabel = 'All',
     this.triggerLabelBuilder,
     this.isExpanded = false,
+    this.clearable = true,
   }) : super(key: key);
 
   String _triggerText() {
@@ -211,7 +215,7 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (value != null)
+                  if (value != null && clearable)
                     TextButton(
                       onPressed: () {
                         Navigator.pop(sheetContext);
@@ -231,17 +235,19 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
               child: ListView(
                 children: [
                   // "All" option
-                  ListTile(
-                    leading: Icon(Icons.select_all, color: theme.primaryColor),
-                    title: Text(allItemsLabel),
-                    trailing: value == null
-                        ? Icon(Icons.check, color: theme.primaryColor)
-                        : null,
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      onSelected(null);
-                    },
-                  ),
+                  if (clearable)
+                    ListTile(
+                      leading:
+                          Icon(Icons.select_all, color: theme.primaryColor),
+                      title: Text(allItemsLabel),
+                      trailing: value == null
+                          ? Icon(Icons.check, color: theme.primaryColor)
+                          : null,
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        onSelected(null);
+                      },
+                    ),
                   // Item entries
                   ...items.map((item) {
                     final isSelected = item == value;
@@ -288,7 +294,7 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (hasValue)
+                if (hasValue && clearable)
                   GestureDetector(
                     onTap: () => onSelected(null),
                     child: Icon(Icons.close, size: 16, color: theme.hintColor),
@@ -331,7 +337,7 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
       onTap: () => _openSheet(context),
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: theme.cardColor,
           borderRadius: BorderRadius.circular(16),
@@ -340,23 +346,26 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
           ),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               value != null ? iconBuilder(value as T) : Icons.select_all,
-              size: 18,
+              size: 16,
               color: theme.hintColor,
             ),
-            const SizedBox(width: 10),
-            Text(
-                    _triggerText(),
-                    style: TextStyle(
-                      color: theme.textTheme.bodyLarge?.color,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-            if (value != null)
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _triggerText(),
+                style: TextStyle(
+                  color: theme.textTheme.bodyLarge?.color,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (value != null && clearable)
               Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: GestureDetector(
@@ -368,7 +377,6 @@ class AppBottomSheetPicker<T> extends StatelessWidget {
                   ),
                 ),
               ),
-            const SizedBox(width: 4),
             Icon(
               Icons.keyboard_arrow_down,
               size: 18,

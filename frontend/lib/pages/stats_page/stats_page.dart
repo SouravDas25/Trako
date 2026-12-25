@@ -85,7 +85,7 @@ class _StatsPageState extends State<StatsPage> {
           category: cat,
           startDate: _controller.periodStart!,
           endDate: _controller.periodEndExclusive!,
-          range: _controller.range.name,
+          range: _controller.range,
           transactionType: txType,
           accountId: _controller.selectedAccount?.id,
           accountName: _controller.selectedAccount?.name,

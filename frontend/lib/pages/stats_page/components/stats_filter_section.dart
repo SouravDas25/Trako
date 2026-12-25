@@ -59,81 +59,39 @@ class StatsFilterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final chipBg = isDark ? Colors.white10 : Colors.grey.shade100;
-    final chipSelectedBg = Theme.of(context).primaryColor;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: Column(
         children: [
-          // Row 1: Range chips + Kind toggle
-          Row(
-            children: [
-              // Range chips
-              Container(
-                height: 36,
-                decoration: BoxDecoration(
-                  color: chipBg,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: StatsRange.values.map((r) {
-                    final isSelected = range == r;
-                    return GestureDetector(
-                      onTap: () => onRangeChanged(r),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: r == StatsRange.custom ? 12 : 10,
-                        ),
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color:
-                              isSelected ? chipSelectedBg : Colors.transparent,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _rangeLabel(r),
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.white
-                                : Theme.of(context).hintColor,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const Spacer(),
-              // Kind toggle
-              Container(
-                height: 36,
-                decoration: BoxDecoration(
-                  color: chipBg,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildKindChip(context, StatsKind.expense, "Expense",
-                        Colors.redAccent),
-                    _buildKindChip(
-                        context, StatsKind.income, "Income", Colors.teal),
-                  ],
-                ),
-              ),
-            ],
+          // Range chips + Kind toggle: side by side, or below each other on a
+          // phone, where they do not fit in one line.
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 600;
+              // On a phone the chips share the full width.
+              Widget share(Widget chip, {int flex = 1}) =>
+                  narrow ? Expanded(flex: flex, child: chip) : chip;
+              final ranges = _buildChipGroup(context, [
+                for (final r in StatsRange.values)
+                  share(_buildRangeChip(context, r, padding: narrow ? 2 : 10),
+                      flex: r == StatsRange.custom ? 2 : 1),
+              ]);
+              final kinds = _buildChipGroup(context, [
+                share(_buildKindChip(
+                    context, StatsKind.expense, "Expense", Colors.redAccent)),
+                share(_buildKindChip(
+                    context, StatsKind.income, "Income", Colors.teal)),
+              ]);
+              if (narrow) {
+                return Column(
+                  children: [ranges, const SizedBox(height: 8), kinds],
+                );
+              }
+              return Row(children: [ranges, const Spacer(), kinds]);
+            },
           ),
           const SizedBox(height: 8),
-          // Row 2: Account selector
+          // Account selector
           AppBottomSheetPicker<Account>(
             value: selectedAccount,
             items: accounts,
@@ -142,9 +100,51 @@ class StatsFilterSection extends StatelessWidget {
             iconBuilder: (a) => Icons.account_balance_wallet_outlined,
             onSelected: onAccountChanged,
             allItemsLabel: 'All Accounts',
-            isExpanded: true,
           ),
         ],
+      ),
+    );
+  }
+
+  /// Chips in a rounded box.
+  Widget _buildChipGroup(BuildContext context, List<Widget> chips) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white10 : Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      padding: const EdgeInsets.all(3),
+      child: Row(mainAxisSize: MainAxisSize.min, children: chips),
+    );
+  }
+
+  Widget _buildRangeChip(BuildContext context, StatsRange r,
+      {required double padding}) {
+    final isSelected = range == r;
+    return GestureDetector(
+      onTap: () => onRangeChanged(r),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: EdgeInsets.symmetric(horizontal: padding),
+        height: 30,
+        decoration: BoxDecoration(
+          color:
+              isSelected ? Theme.of(context).primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          _rangeLabel(r),
+          style: TextStyle(
+            color: isSelected
+                ? Theme.of(context).colorScheme.onPrimary
+                : Theme.of(context).hintColor,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
       ),
     );
   }

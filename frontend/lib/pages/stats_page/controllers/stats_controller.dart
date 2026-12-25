@@ -93,6 +93,20 @@ class StatsController extends ChangeNotifier {
     _init(initialAccountId);
   }
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// Does nothing once the page is closed, as an answer can still arrive then.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   Future<void> _init(int? initialAccountId) async {
     await _loadAccounts();
     if (initialAccountId != null) {
