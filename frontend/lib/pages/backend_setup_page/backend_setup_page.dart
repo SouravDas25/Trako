@@ -25,8 +25,8 @@ class _BackendSetupPageState extends State<BackendSetupPage> {
   @override
   void initState() {
     super.initState();
-    // Pre-fill with last attempted URL if available, otherwise default dev URL
-    _urlController.text = ApiConfig.lastAttemptedUrl ?? ApiConfig.devBaseUrl;
+    // Pre-fill with last attempted URL if available, otherwise the default
+    _urlController.text = ApiConfig.lastAttemptedUrl ?? ApiConfig.baseUrl;
   }
 
   @override
