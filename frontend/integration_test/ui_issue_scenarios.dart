@@ -96,12 +96,15 @@ int _loadedCount(WidgetTester tester) {
   return tester.widget<TransactionListWidget>(list).transactions.length;
 }
 
-/// Opens Home, scrolls to a transaction on the third page of the list, opens
-/// it, leaves it with [leave], and checks that the list has not moved.
+/// Opens Home, scrolls to a transaction on the third page of the list, does
+/// [action] with it, and checks that the list has not moved.
+///
+/// With [deletes], the next transaction has to take the place of that one.
 Future<void> _expectListStaysAfter(
   WidgetTester tester,
-  Future<void> Function() leave,
-) async {
+  Future<void> Function(String description) action, {
+  bool deletes = false,
+}) async {
   // Low enough that 20 transactions, one page, do not fit.
   tester.view.physicalSize = const Size(800, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -130,7 +133,26 @@ Future<void> _expectListStaysAfter(
   final loaded = _loadedCount(tester);
   expect(loaded, greaterThan(40));
 
-  await tester.tap(target);
+  await action(descriptions[5]);
+  // Lets the list reload, and any message close.
+  await pumpFor(tester, const Duration(seconds: 5));
+
+  final result = 'Before: offset $offset, $loaded loaded. '
+      'After: offset ${_scrollOffset(tester)}, '
+      '${_loadedCount(tester)} loaded.';
+  debugPrint('List position. $result');
+  if (deletes) expect(target, findsNothing);
+  final expected = deletes ? _tile(descriptions[4]) : target;
+  expect(expected.hitTestable(), findsOneWidget,
+      reason: 'The transaction is no longer on screen. $result');
+  expect(_scrollOffset(tester), moreOrLessEquals(offset, epsilon: 5),
+      reason: result);
+}
+
+/// Opens the transaction, and leaves its form with [leave].
+Future<void> _openAndLeave(WidgetTester tester, String description,
+    Future<void> Function() leave) async {
+  await tester.tap(_tile(description));
   final form = find.byKey(const Key('add_amount_field'));
   await waitFor(tester, form);
   // The form loads the transaction again after it opens.
@@ -138,17 +160,6 @@ Future<void> _expectListStaysAfter(
   await leave();
   await _waitUntil(tester, () async => form.evaluate().isEmpty,
       () => 'The form is still open');
-  // Lets the list reload, and the "Saved" message close.
-  await pumpFor(tester, const Duration(seconds: 5));
-
-  final result = 'Before: offset $offset, $loaded loaded. '
-      'After: offset ${_scrollOffset(tester)}, '
-      '${_loadedCount(tester)} loaded.';
-  debugPrint('List position. $result');
-  expect(target.hitTestable(), findsOneWidget,
-      reason: 'The opened transaction is no longer on screen. $result');
-  expect(_scrollOffset(tester), moreOrLessEquals(offset, epsilon: 5),
-      reason: result);
 }
 
 /// The Expense figure on Home's balance card.
@@ -472,16 +483,35 @@ void uiIssueScenarios() {
 
     group('the list keeps its place after a transaction is', () {
       testWidgets('opened and closed', (WidgetTester tester) async {
-        await _expectListStaysAfter(tester, () => tester.pageBack());
+        await _expectListStaysAfter(tester,
+            (tx) => _openAndLeave(tester, tx, () => tester.pageBack()));
       });
 
       testWidgets('edited and saved', (WidgetTester tester) async {
-        await _expectListStaysAfter(tester, () async {
-          await tester.enterText(
-              find.byKey(const Key('add_amount_field')), '2000');
-          await tester.pump();
-          await tester.tap(find.byKey(const Key('add_save_button')));
+        late String edited;
+        late Transaction before;
+        await _expectListStaysAfter(tester, (tx) async {
+          edited = tx;
+          before = tester.widget<TransactionTile>(_tile(tx)).transaction;
+          await _openAndLeave(tester, tx, () async {
+            // The field reads the last two digits as decimals: 20.00.
+            await tester.enterText(
+                find.byKey(const Key('add_amount_field')), '2000');
+            await tester.pump();
+            await tester.tap(find.byKey(const Key('add_save_button')));
+          });
         });
+        final after = tester.widget<TransactionTile>(_tile(edited)).transaction;
+        expect(after, isNot(same(before)),
+            reason: 'The list did not load again');
+        expect(after.originalAmount, 20);
+      });
+
+      testWidgets('deleted', (WidgetTester tester) async {
+        await _expectListStaysAfter(tester, (tx) async {
+          await _openDeleteDialog(tester, tx);
+          await tester.tap(find.widgetWithText(TextButton, 'Yes'));
+        }, deletes: true);
       });
     });
 
