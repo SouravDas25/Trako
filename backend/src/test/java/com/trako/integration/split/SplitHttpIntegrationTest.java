@@ -2,6 +2,8 @@ package com.trako.integration.split;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trako.entities.TransactionHistory;
+import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.UsersRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +62,12 @@ public class SplitHttpIntegrationTest {
      */
     @Autowired
     private UsersRepository usersRepository;
+
+    /**
+     * For making an entry look like one from an older version.
+     */
+    @Autowired
+    private TransactionHistoryRepository historyRepository;
 
     private final List<Person> people = new ArrayList<>();
 
@@ -232,6 +240,118 @@ public class SplitHttpIntegrationTest {
     }
 
     @Test
+    void undoingAnEdit_bringsTheSplitsBack() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+        editDinner("Late dinner", 2000);
+        deleteSplit(ashas);
+        deleteSplit(binas);
+        createSplit(asha, 1000, 1.0, 2.0);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 450.50, null, null);
+        assertThat(splits.get(bina).path("isSettled").asInt()).isZero();
+    }
+
+    @Test
+    void undoingAnEdit_keepsAPaymentThatWasRecordedSince() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 300, 1.0, 4.0);
+        editDinner("Late dinner", 1200);
+        deleteSplit(binas);
+        createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+
+        revertLatest("UPDATE");
+
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), ashas, 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 300, 1.0, 4.0);
+    }
+
+    @Test
+    void undoingAnEdit_leavesOutTheSplitsOfDeletedContacts() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        deleteSplit(ashas);
+        deleteSplit(binas);
+        createSplit(bina, 1000, 1.0, 2.0);
+        assertThat(call(HttpMethod.DELETE, "/api/contacts/" + asha, me, null).status()).isEqualTo(200);
+
+        revertLatest("UPDATE");
+
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(bina);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 300, 1.0, 4.0);
+    }
+
+    @Test
+    void undoingAnEdit_leavesTheSplitsAloneIfTheHistoryDoesNotHaveThem() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        TransactionHistory entry = historyRepository
+                .findByUserIdAndTransactionIdAndOperationOrderByChangedAtDesc(me.id(), dinner, "UPDATE").get(0);
+        String withoutSplits = entry.getSnapshot().replaceAll("\"splits\":\\[.*?]", "\"splits\":null");
+        assertThat(withoutSplits).isNotEqualTo(entry.getSnapshot());
+        entry.setSnapshot(withoutSplits);
+        historyRepository.save(entry);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+    }
+
+    /**
+     * The history entry of the creation is older than the splits, so it does not have them.
+     */
+    @Test
+    void goingBackToTheCreation_keepsTheSplitsOfATransactionThatWasNotEdited() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+
+        revertLatest("CREATE");
+
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+    }
+
+    @Test
+    void goingBackToTheCreation_bringsBackTheSplitsFromBeforeTheFirstEdit() throws Exception {
+        long first = createSplit(asha, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        deleteSplit(first);
+        long second = createSplit(bina, 1000, 1.0, 2.0);
+        editDinner("Early dinner", 3000);
+        deleteSplit(second);
+        createSplit(bina, 1500, 1.0, 2.0);
+
+        // The second time, there is an entry of the first time in between.
+        for (int i = 0; i < 2; i++) {
+            revertLatest("CREATE");
+
+            assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+            Map<Long, JsonNode> splits = splitsByContact();
+            assertThat(splits).containsOnlyKeys(asha);
+            assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        }
+
+        // And the entry that this left behind can be reverted to as well.
+        revertLatest("REVERT");
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+    }
+
+    @Test
     void restoringATransaction_leavesOutTheSplitsOfDeletedContacts() throws Exception {
         createSplit(asha, 300, 1.0, 4.0);
         long binas = createSplit(bina, 450.50, null, null);
@@ -397,6 +517,18 @@ public class SplitHttpIntegrationTest {
 
     private long createSplit(long contactId, double amount, Double weight, Double totalWeight) throws Exception {
         return create("/api/splits", split(dinner, contactId, amount, weight, totalWeight));
+    }
+
+    private void deleteSplit(long id) throws Exception {
+        assertThat(call(HttpMethod.DELETE, "/api/splits/" + id, me, null).status()).isEqualTo(200);
+    }
+
+    /**
+     * Like the app, which changes the splits after this with requests of their own.
+     */
+    private void editDinner(String name, double amount) throws Exception {
+        assertThat(call(HttpMethod.PUT, "/api/transactions/" + dinner, me, expense(name, amount)).status())
+                .isEqualTo(200);
     }
 
     /**

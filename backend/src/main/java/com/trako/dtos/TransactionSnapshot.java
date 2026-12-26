@@ -23,4 +23,9 @@ public record TransactionSnapshot(
         Integer isCountable,
         Long linkedTransactionId,
         List<SplitSnapshot> splits
-) {}
+) {
+    public TransactionSnapshot withSplits(List<SplitSnapshot> splits) {
+        return new TransactionSnapshot(id, transactionType, name, comments, date, originalCurrency, originalAmount,
+                exchangeRate, accountId, categoryId, isCountable, linkedTransactionId, splits);
+    }
+}

@@ -18,6 +18,9 @@ public interface TransactionHistoryRepository extends JpaRepository<TransactionH
     /** A single transaction's change timeline filtered to one operation (e.g. DELETE for deletions). */
     List<TransactionHistory> findByUserIdAndTransactionIdAndOperationOrderByChangedAtDesc(String userId, Long transactionId, String operation);
 
+    /** The oldest entry of a transaction that is one of the given operations. */
+    Optional<TransactionHistory> findFirstByUserIdAndTransactionIdAndOperationInOrderById(String userId, Long transactionId, List<String> operations);
+
     /** A page of the user's full change history across all transactions (ordering supplied by the Pageable). */
     Page<TransactionHistory> findByUserId(String userId, Pageable pageable);
 
