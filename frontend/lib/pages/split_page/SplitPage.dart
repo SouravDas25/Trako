@@ -177,65 +177,69 @@ class _SplitPage extends RefreshableState<SplitPage> {
               ),
             ),
             margin: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: ListTile(
-              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => SplitByContact(row.contact),
-                  ),
-                );
-              },
-              title: Text(
-                row.contact.name,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).textTheme.bodyLarge?.color,
-                ),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Text(
-                  row.contact.phoneNo.isNotEmpty
-                      ? row.contact.phoneNo
-                      : row.contact.email,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).hintColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              trailing: AmountText(
-                amount: row.dueAmount,
-                color: row.dueAmount > 0
-                    ? Colors.red.shade400
-                    : Colors.green.shade600,
-              ),
-              leading: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Theme.of(context).primaryColor.withOpacity(0.3),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
+            // The ripple of a tap would be hidden behind the colour above.
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => SplitByContact(row.contact),
                     ),
-                  ],
+                  );
+                },
+                title: Text(
+                  row.contact.name,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                  ),
                 ),
-                child: Center(
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4.0),
                   child: Text(
-                    row.contact.name.isNotEmpty
-                        ? row.contact.name.substring(0, 1).toUpperCase()
-                        : '?',
+                    row.contact.phoneNo.isNotEmpty
+                        ? row.contact.phoneNo
+                        : row.contact.email,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
+                      fontSize: 13,
+                      color: Theme.of(context).hintColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                trailing: AmountText(
+                  amount: row.dueAmount,
+                  color: row.dueAmount > 0
+                      ? Colors.red.shade400
+                      : Colors.green.shade600,
+                ),
+                leading: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).primaryColor,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).primaryColor.withOpacity(0.3),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      row.contact.name.isNotEmpty
+                          ? row.contact.name.substring(0, 1).toUpperCase()
+                          : '?',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
                     ),
                   ),
                 ),

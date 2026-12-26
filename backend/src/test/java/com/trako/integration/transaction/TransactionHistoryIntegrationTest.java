@@ -6,6 +6,7 @@ import com.trako.entities.Category;
 import com.trako.entities.Contact;
 import com.trako.entities.Split;
 import com.trako.entities.Transaction;
+import com.trako.entities.TransactionHistory;
 import com.trako.entities.User;
 import com.trako.enums.TransactionDbType;
 import com.trako.enums.TransactionType;
@@ -14,6 +15,7 @@ import com.trako.models.external.ExchangeRateApiResponse;
 import com.trako.models.request.TransactionRequest;
 import com.trako.repositories.ContactRepository;
 import com.trako.repositories.SplitRepository;
+import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.services.ExchangeRateService;
 import com.trako.services.transactions.TransactionWriteService;
 import com.trako.services.transactions.TransferService;
@@ -35,6 +37,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -62,6 +65,9 @@ public class TransactionHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ContactRepository contactRepository;
+
+    @Autowired
+    private TransactionHistoryRepository historyRepository;
 
     @MockBean
     private ExchangeRateService exchangeRateService;
@@ -165,6 +171,8 @@ public class TransactionHistoryIntegrationTest extends BaseIntegrationTest {
         split.setContactId(contact.getId());
         split.setAmount(15.00);
         split.setIsSettled(0);
+        split.setWeight(3.0);
+        split.setTotalWeight(8.0);
         splitRepository.save(split);
 
         Long id = saved.getId();
@@ -201,6 +209,42 @@ public class TransactionHistoryIntegrationTest extends BaseIntegrationTest {
         assertEquals(1, restoredSplits.size());
         assertEquals(15.00, restoredSplits.get(0).getAmount(), 0.0001);
         assertEquals(contact.getId(), restoredSplits.get(0).getContactId());
+        assertEquals(3.0, restoredSplits.get(0).getWeight(), 0.0001);
+        assertEquals(8.0, restoredSplits.get(0).getTotalWeight(), 0.0001);
+    }
+
+    @Test
+    public void restoring_worksForSnapshotsFromBeforeSplitsHadWeights() throws Exception {
+        Transaction saved = persistTransaction("Old Delete", 40.00);
+        Split split = new Split();
+        split.setTransactionId(saved.getId());
+        split.setUserId(testUser.getId());
+        split.setAmount(15.00);
+        splitRepository.save(split);
+        Long id = saved.getId();
+
+        mockMvc.perform(delete("/api/transactions/{id}", id)
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk());
+
+        TransactionHistory entry = historyRepository
+                .findByUserIdAndOperationOrderByChangedAtDesc(testUser.getId(), "DELETE").get(0);
+        String oldSnapshot = entry.getSnapshot()
+                .replace(",\"weight\":null", "")
+                .replace(",\"totalWeight\":null", "");
+        assertTrue(oldSnapshot.length() < entry.getSnapshot().length() && !oldSnapshot.contains("eight"));
+        entry.setSnapshot(oldSnapshot);
+        historyRepository.saveAndFlush(entry);
+
+        mockMvc.perform(post("/api/transactions/history/{historyId}/revert", entry.getId())
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk());
+
+        List<Split> restoredSplits = splitRepository.findByTransactionId(id);
+        assertEquals(1, restoredSplits.size());
+        assertEquals(15.00, restoredSplits.get(0).getAmount(), 0.0001);
+        assertNull(restoredSplits.get(0).getWeight());
+        assertNull(restoredSplits.get(0).getTotalWeight());
     }
 
     @Test

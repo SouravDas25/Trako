@@ -1,5 +1,16 @@
 import 'package:flutter/material.dart';
 
+/// How an expense is divided between you and your contacts.
+enum SplitMode {
+  equal('Equal'),
+  weight('Weights'),
+  amount('Amounts');
+
+  final String label;
+
+  const SplitMode(this.label);
+}
+
 class TransactionType {
   static const int DEBIT = 1;
   static const int CREDIT = 2;

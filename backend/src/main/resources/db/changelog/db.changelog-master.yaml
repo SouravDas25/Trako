@@ -17,3 +17,5 @@ databaseChangeLog:
             file: db/changelog/007-add-transaction-history.yaml
     -   include:
             file: db/changelog/008-add-user-identities.yaml
+    -   include:
+            file: db/changelog/009-add-split-weights.yaml

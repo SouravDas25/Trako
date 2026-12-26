@@ -23,8 +23,6 @@ import 'CategoryController.dart';
 class TransactionController {
   static Future<bool> saveTransaction(Transaction transaction) async {
     final txRepo = sl<TransactionRepository>();
-    final splitRepo = sl<SplitRepository>();
-    bool isUserCountable = true;
 
     if (transaction.transactionType == TransactionType.TRANSFER) {
       final fromId = transaction.fromAccountId;
@@ -58,53 +56,36 @@ class TransactionController {
     transaction.originalAmount = saved.originalAmount;
     transaction.originalCurrency = saved.originalCurrency;
 
-    // Handle splits: Always clean up existing splits to ensure sync with UI
-    if (transaction.id != null && transaction.id! > 0) {
-      final existingSplits =
-          await splitRepo.getByTransactionId(transaction.id!);
-      for (var split in existingSplits) {
-        if (split.id != null) {
-          await splitRepo.delete(split.id!);
-        }
-      }
-    }
-
-    // Create new splits if contacts exist
-    if (transaction.contacts != null && transaction.contacts.length > 0) {
-      isUserCountable =
-          await TransactionController.saveSplitsInTransaction(transaction);
-    }
-
-    transaction.id = saved.id;
+    await _saveSplits(transaction);
     return true;
   }
 
-  static Future<bool> saveSplitsInTransaction(Transaction transaction) async {
+  /// Makes the backend's splits of [transaction] the same as its own.
+  static Future<void> _saveSplits(Transaction transaction) async {
     final splitRepo = sl<SplitRepository>();
+    final id = transaction.id;
+    if (id == null || id == 0) return;
 
-    final participants =
-        transaction.contacts.where((c) => c.id != null).toList(growable: false);
-
-    if (participants.isEmpty) {
-      return true;
+    final toCreate = List<Split>.of(transaction.splits);
+    for (final old in await splitRepo.getByTransactionId(id)) {
+      if (old.id == null) continue;
+      // Whoever has paid back the same amount stays settled.
+      final kept = old.isSettled == 1
+          ? toCreate.indexWhere((s) =>
+              s.contactId == old.contactId &&
+              (s.amount - old.amount).abs() < 0.005)
+          : -1;
+      if (kept >= 0) {
+        toCreate.removeAt(kept);
+      } else {
+        await splitRepo.delete(old.id!);
+      }
     }
 
-    final totalPeople = participants.length + 1; // + you
-    final share = transaction.amount / totalPeople;
-
-    for (int i = 0; i < participants.length; i++) {
-      final contact = participants.elementAt(i);
-      Split split = new Split();
-      split.amount = share;
-      split.transactionId = transaction.id ?? 0;
-      split.isSettled = 0;
-      split.contactId = contact.id;
-
-      // Create split via backend API
-      Split created = await splitRepo.create(split);
-      split.id = created.id;
+    for (final split in toCreate) {
+      split.transactionId = id;
+      split.id = (await splitRepo.create(split)).id;
     }
-    return true;
   }
 
   static Future<Set<backend.Contact>> loadSplits(

@@ -12,5 +12,7 @@ public record SplitSnapshot(
         Double amount,
         Long contactId,
         Date settledAt,
-        Integer isSettled
+        Integer isSettled,
+        Double weight,
+        Double totalWeight
 ) {}

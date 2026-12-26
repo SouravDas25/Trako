@@ -1,34 +1,71 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
+import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/models/contact.dart';
 
 class SplitManagerSection extends StatelessWidget {
   final List<Contact> frequentSplitters;
   final Set<Contact> splitList;
-  final List<TextEditingController> splitAmountControllers;
-  final double amount;
+  final SplitMode mode;
+
+  /// Both have you first, then [splitList] in order.
+  final List<TextEditingController> valueControllers;
+  final List<double> shares;
   final String currencySymbol;
   final Function onCallSplitPage;
   final Function(Contact) onAddSplit;
   final Function(Contact, int) onDeleteSplit;
+  final Function(SplitMode) onModeChanged;
+  final Function(int index) onValueChanged;
+
+  /// Whether the amount at an index stays when another one changes.
+  final bool Function(int index) isFixed;
+  final Function(int index) onRelease;
 
   const SplitManagerSection({
     Key? key,
     required this.frequentSplitters,
     required this.splitList,
-    required this.splitAmountControllers,
-    required this.amount,
+    required this.mode,
+    required this.valueControllers,
+    required this.shares,
     required this.currencySymbol,
     required this.onCallSplitPage,
     required this.onAddSplit,
     required this.onDeleteSplit,
+    required this.onModeChanged,
+    required this.onValueChanged,
+    required this.isFixed,
+    required this.onRelease,
   }) : super(key: key);
 
-  String _calcAmount() {
-    final totalPeople = splitList.length + 1; // + you
-    final a = (amount > 0 && totalPeople > 0) ? (amount / totalPeople) : 0.0;
-    return "$currencySymbol ${a.toStringAsFixed(2)}";
+  Widget _valueField(int index, String name) {
+    final isWeight = mode == SplitMode.weight;
+    return SizedBox(
+      width: isWeight ? 56 : 96,
+      child: Semantics(
+        label: isWeight ? "Weight of $name" : "Amount of $name",
+        child: TextField(
+          key: Key('split_value_$index'),
+          controller: valueControllers[index],
+          onChanged: (_) => onValueChanged(index),
+          keyboardType: TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+          ],
+          textAlign: TextAlign.end,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            border: OutlineInputBorder(),
+            hintText: isWeight ? "0" : shares[index].toStringAsFixed(2),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -125,13 +162,27 @@ class SplitManagerSection extends StatelessWidget {
               ],
             ),
           ),
-        if (hasSplits)
+        if (hasSplits) ...[
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<SplitMode>(
+              showSelectedIcon: false,
+              style: ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                for (final m in SplitMode.values)
+                  ButtonSegment(value: m, label: Text(m.label)),
+              ],
+              selected: {mode},
+              onSelectionChanged: (selection) => onModeChanged(selection.first),
+            ),
+          ),
+          SizedBox(height: 4),
           ListView.builder(
             physics: NeverScrollableScrollPhysics(),
             shrinkWrap: true,
             itemCount: contactsList.length + 1, // +1 for "You" row
             itemBuilder: (context, int index) {
-              final displayAmount = _calcAmount();
+              final share = shares[index];
               final isYouRow = index == 0;
               final Contact? element =
                   isYouRow ? null : contactsList[index - 1];
@@ -210,11 +261,40 @@ class SplitManagerSection extends StatelessWidget {
                             ],
                           ),
                         ),
-                        Text(
-                          displayAmount,
-                          style: TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w600),
-                        ),
+                        if (isFixed(index))
+                          IconButton(
+                            key: Key('split_lock_$index'),
+                            icon: Icon(Icons.lock_outline, size: 18),
+                            color: Theme.of(context).primaryColor,
+                            padding: EdgeInsets.zero,
+                            // No higher than the field, or the rows below would
+                            // move while an amount is typed in.
+                            constraints: BoxConstraints.tightFor(
+                                width: 40, height: 36),
+                            style: IconButton.styleFrom(
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap),
+                            tooltip: "Adjust automatically",
+                            onPressed: () => onRelease(index),
+                          )
+                        else if (mode != SplitMode.equal)
+                          SizedBox(width: 8),
+                        if (mode != SplitMode.equal) ...[
+                          _valueField(index, name),
+                        ],
+                        if (mode != SplitMode.amount) ...[
+                          SizedBox(width: 8),
+                          // Wide enough to keep the weights in one column.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: 96),
+                            child: Text(
+                              "$currencySymbol ${share.toStringAsFixed(2)}",
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -222,6 +302,17 @@ class SplitManagerSection extends StatelessWidget {
               );
             },
           ),
+          if (mode == SplitMode.amount)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: Text(
+                "Amounts you set are locked, the others adjust. "
+                "Tap a lock to undo it.",
+                style:
+                    TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+              ),
+            ),
+        ],
       ],
     );
   }

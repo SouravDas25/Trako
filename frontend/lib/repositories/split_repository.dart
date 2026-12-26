@@ -78,6 +78,8 @@ class SplitRepository {
     s.userId = _asInt(json['userId'] ?? json['user_id']) ?? 0;
     s.contactId = _asInt(json['contactId'] ?? json['contact_id']);
     s.amount = ((json['amount'] as num?) ?? 0).toDouble();
+    s.weight = (json['weight'] as num?)?.toDouble();
+    s.totalWeight = (json['totalWeight'] as num?)?.toDouble();
     s.isSettled = (json['isSettled'] ?? json['is_settled'] ?? 0) as int;
     return s;
   }
@@ -87,6 +89,8 @@ class SplitRepository {
         'userId': s.userId?.toString(),
         'contactId': s.contactId,
         'amount': s.amount,
+        'weight': s.weight,
+        'totalWeight': s.totalWeight,
         'isSettled': s.isSettled,
       };
 }

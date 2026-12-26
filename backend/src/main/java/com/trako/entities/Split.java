@@ -32,6 +32,21 @@ public class Split {
     @Column(name = "amount")
     private Double amount;
 
+    /**
+     * The contact's part of {@link #totalWeight}, when the transaction is split by weight.
+     * Empty when the amount was typed in.
+     */
+    @jakarta.validation.constraints.Positive
+    @Column(name = "weight")
+    private Double weight;
+
+    /**
+     * The weights of everyone in the transaction together, including the user's own.
+     */
+    @jakarta.validation.constraints.Positive
+    @Column(name = "total_weight")
+    private Double totalWeight;
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "settled_at")
     private Date settledAt;

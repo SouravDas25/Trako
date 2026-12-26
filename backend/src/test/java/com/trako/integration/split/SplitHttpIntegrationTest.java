@@ -1,0 +1,403 @@
+package com.trako.integration.split;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trako.repositories.UsersRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * End-to-end tests of splits: a real server on a random port, called over HTTP like the app does.
+ * <p>
+ * Unlike in a test that runs in one transaction, every request here has a Hibernate session of its
+ * own, so this also covers what lazy loading does to a response. Nothing rolls back, so each test
+ * deletes the users it created.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+public class SplitHttpIntegrationTest {
+
+    private static final String PASSWORD = "password";
+    /**
+     * Seeded by GlobalStartupSeeder in the dev and test profiles.
+     */
+    private static final String ADMIN_EMAIL = "admin@mail.com";
+
+    @Autowired
+    private TestRestTemplate http;
+
+    @Autowired
+    private ObjectMapper json;
+
+    /**
+     * For cleaning up only: there is no endpoint that deletes a user.
+     */
+    @Autowired
+    private UsersRepository usersRepository;
+
+    private final List<Person> people = new ArrayList<>();
+
+    private Person me;
+    private long accountId;
+    private long categoryId;
+    private long asha;
+    private long bina;
+    /**
+     * An expense of 1200.
+     */
+    private long dinner;
+
+    private record Person(String id, String token) {
+    }
+
+    private record Reply(int status, JsonNode result) {
+    }
+
+    @BeforeEach
+    void createExpense() throws Exception {
+        me = createPerson();
+        accountId = create("/api/accounts", Map.of("name", "Cash", "currency", "INR"));
+        categoryId = create("/api/categories", Map.of("name", "Food " + UUID.randomUUID(), "categoryType", "EXPENSE"));
+        asha = create("/api/contacts", Map.of("name", "Asha", "phoneNo", "9000000001"));
+        bina = create("/api/contacts", Map.of("name", "Bina", "phoneNo", "9000000002"));
+        dinner = create("/api/transactions", expense("Dinner", 1200));
+    }
+
+    @AfterEach
+    void deleteCreatedPeople() throws Exception {
+        for (Person person : people) {
+            assertThat(call(HttpMethod.DELETE, "/api/user/data", person, null).status()).isEqualTo(200);
+            usersRepository.deleteById(person.id());
+        }
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    @Test
+    void weights_areReturnedByEveryEndpointThatListsSplits() throws Exception {
+        long id = createSplit(asha, 300, 1.5, 6.0);
+
+        assertSplit(get("/api/splits/" + id), id, 300, 1.5, 6.0);
+        for (String path : List.of(
+                "/api/splits",
+                "/api/splits/unsettled",
+                "/api/splits/transaction/" + dinner,
+                "/api/splits/contact/" + asha,
+                "/api/splits/contact/" + asha + "/unsettled")) {
+            JsonNode splits = get(path);
+            assertThat(splits).as(path).hasSize(1);
+            assertSplit(splits.get(0), id, 300, 1.5, 6.0);
+        }
+        assertThat(get("/api/splits/contact/" + bina)).isEmpty();
+    }
+
+    @Test
+    void typedAmount_hasNoWeights() throws Exception {
+        long id = createSplit(asha, 450.50, null, null);
+
+        assertSplit(get("/api/splits/" + id), id, 450.50, null, null);
+    }
+
+    /**
+     * The app's Home and account pages load their lists like this.
+     */
+    @Test
+    void expandedTransactionLists_carryTheSplitsAndTheirContacts() throws Exception {
+        long first = createSplit(asha, 300, 1.0, 4.0);
+        long second = createSplit(bina, 450.50, null, null);
+        LocalDate today = LocalDate.now();
+        String query = "?expand=true&month=" + today.getMonthValue() + "&year=" + today.getYear();
+
+        for (String path : List.of(
+                "/api/transactions" + query,
+                "/api/accounts/" + accountId + "/transactions" + query)) {
+            JsonNode transactions = get(path).path("transactions");
+            assertThat(transactions).as(path).hasSize(1);
+            JsonNode splits = transactions.get(0).path("splits");
+            assertThat(splits).as(path).hasSize(2);
+
+            Map<Long, JsonNode> byId = new HashMap<>();
+            splits.forEach(row -> byId.put(row.path("split").path("id").asLong(), row));
+            assertSplit(byId.get(first).path("split"), first, 300, 1.0, 4.0);
+            assertThat(byId.get(first).path("contact").path("name").asText()).isEqualTo("Asha");
+            assertSplit(byId.get(second).path("split"), second, 450.50, null, null);
+            assertThat(byId.get(second).path("contact").path("name").asText()).isEqualTo("Bina");
+        }
+    }
+
+    // --------------------------------------------------------------- changing
+
+    @Test
+    void settlingAndUnsettling_keepsTheAmountAndTheWeights() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+        createSplit(bina, 300, 1.0, 4.0);
+
+        assertThat(call(HttpMethod.PATCH, "/api/splits/settle/" + id, me, null).status()).isEqualTo(200);
+        JsonNode settled = get("/api/splits/" + id);
+        assertSplit(settled, id, 300, 1.0, 4.0);
+        assertThat(settled.path("isSettled").asInt()).isEqualTo(1);
+        assertThat(settled.path("settledAt").isNull()).isFalse();
+        assertThat(get("/api/splits/contact/" + asha + "/unsettled")).isEmpty();
+        assertThat(get("/api/splits/unsettled")).hasSize(1);
+
+        assertThat(call(HttpMethod.PATCH, "/api/splits/unsettle/" + id, me, null).status()).isEqualTo(200);
+        JsonNode unsettled = get("/api/splits/" + id);
+        assertSplit(unsettled, id, 300, 1.0, 4.0);
+        assertThat(unsettled.path("isSettled").asInt()).isZero();
+        assertThat(unsettled.path("settledAt").isNull()).isTrue();
+        assertThat(get("/api/splits/unsettled")).hasSize(2);
+    }
+
+    /**
+     * The app changes a split by deleting it and creating a new one.
+     */
+    @Test
+    void replacingASplit_leavesTheOthersAlone() throws Exception {
+        long kept = createSplit(asha, 300, 1.0, 4.0);
+        long replaced = createSplit(bina, 300, 1.0, 4.0);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + kept, me, null);
+
+        assertThat(call(HttpMethod.DELETE, "/api/splits/" + replaced, me, null).status()).isEqualTo(200);
+        long created = createSplit(bina, 450.50, null, null);
+
+        assertThat(call(HttpMethod.GET, "/api/splits/" + replaced, me, null).status()).isEqualTo(404);
+        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(2);
+        assertSplit(get("/api/splits/" + created), created, 450.50, null, null);
+        JsonNode settled = get("/api/splits/" + kept);
+        assertSplit(settled, kept, 300, 1.0, 4.0);
+        assertThat(settled.path("isSettled").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void editingTheTransaction_leavesItsSplitsAlone() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+
+        Reply edited = call(HttpMethod.PUT, "/api/transactions/" + dinner, me, expense("Late dinner", 2000));
+        assertThat(edited.status()).isEqualTo(200);
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(2000);
+        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(1);
+        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+    }
+
+    @Test
+    void deletingTheTransaction_deletesItsSplits_andRestoringItBringsThemBack() throws Exception {
+        long byWeight = createSplit(asha, 300, 1.0, 4.0);
+        createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + byWeight, me, null);
+
+        assertThat(call(HttpMethod.DELETE, "/api/transactions/" + dinner, me, null).status()).isEqualTo(200);
+        assertThat(get("/api/splits")).isEmpty();
+
+        long historyId = get("/api/transactions/trash").get(0).path("id").asLong();
+        assertThat(call(HttpMethod.POST, "/api/transactions/history/" + historyId + "/revert", me, null).status())
+                .isEqualTo(200);
+
+        JsonNode restored = get("/api/splits/transaction/" + dinner);
+        assertThat(restored).hasSize(2);
+        Map<Long, JsonNode> byContact = new HashMap<>();
+        restored.forEach(split -> byContact.put(split.path("contactId").asLong(), split));
+        JsonNode ashas = byContact.get(asha);
+        assertSplit(ashas, ashas.path("id").asLong(), 300, 1.0, 4.0);
+        assertThat(ashas.path("isSettled").asInt()).isEqualTo(1);
+        JsonNode binas = byContact.get(bina);
+        assertSplit(binas, binas.path("id").asLong(), 450.50, null, null);
+        assertThat(binas.path("isSettled").asInt()).isZero();
+    }
+
+    // --------------------------------------------------------------- refusing
+
+    @ParameterizedTest(name = "amount {0}, weight {1} of {2}")
+    @CsvSource({
+            // The weights only make sense together.
+            "300, 1, ",
+            "300, , 4",
+            // Nobody can weigh more than everyone together, or nothing at all.
+            "300, 5, 4",
+            "300, 0, 4",
+            "300, -1, 4",
+            "300, 1, 0",
+            // The amount is needed in any case.
+            ", 1, 4",
+            "0, 1, 4",
+            "-300, 1, 4",
+    })
+    void invalidSplits_areRefused(Double amount, Double weight, Double totalWeight) throws Exception {
+        assertThat(call(HttpMethod.POST, "/api/splits", me, split(dinner, asha, amount, weight, totalWeight)).status())
+                .isEqualTo(400);
+        assertThat(get("/api/splits")).isEmpty();
+    }
+
+    /**
+     * You can leave the whole amount to your contacts.
+     */
+    @Test
+    void aContactCanHaveAllOfTheWeight() throws Exception {
+        long id = createSplit(asha, 1200, 3.0, 3.0);
+
+        assertSplit(get("/api/splits/" + id), id, 1200, 3.0, 3.0);
+    }
+
+    @Test
+    void somebodyElse_canNeitherSeeNorChangeSplits() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+        Person stranger = createPerson();
+
+        for (String path : List.of(
+                "/api/splits/" + id,
+                "/api/splits/transaction/" + dinner,
+                "/api/splits/contact/" + asha,
+                "/api/splits/contact/" + asha + "/unsettled")) {
+            assertThat(call(HttpMethod.GET, path, stranger, null).status()).as(path).isEqualTo(401);
+        }
+        assertThat(call(HttpMethod.GET, "/api/splits", stranger, null).result()).isEmpty();
+        assertThat(call(HttpMethod.POST, "/api/splits", stranger, split(dinner, null, 100.0, 1.0, 2.0)).status())
+                .isEqualTo(401);
+        assertThat(call(HttpMethod.PATCH, "/api/splits/settle/" + id, stranger, null).status()).isEqualTo(401);
+        assertThat(call(HttpMethod.PATCH, "/api/splits/unsettle/" + id, stranger, null).status()).isEqualTo(401);
+        assertThat(call(HttpMethod.DELETE, "/api/splits/" + id, stranger, null).status()).isEqualTo(401);
+        assertThat(call(HttpMethod.GET, "/api/splits/" + id, null, null).status()).isEqualTo(401);
+
+        JsonNode mine = get("/api/splits/transaction/" + dinner);
+        assertThat(mine).hasSize(1);
+        assertSplit(mine.get(0), id, 300, 1.0, 4.0);
+        assertThat(mine.get(0).path("isSettled").asInt()).isZero();
+    }
+
+    @Test
+    void aSplitWithSomebodyElsesContact_isRefused() throws Exception {
+        Person stranger = createPerson();
+        long theirContact = call(HttpMethod.POST, "/api/contacts", stranger, Map.of("name", "Theirs"))
+                .result().path("id").asLong();
+
+        assertThat(call(HttpMethod.POST, "/api/splits", me, split(dinner, theirContact, 300.0, 1.0, 4.0)).status())
+                .isEqualTo(401);
+        assertThat(get("/api/splits")).isEmpty();
+    }
+
+    /**
+     * The server knows who is logged in, whatever the request says.
+     */
+    @Test
+    void aSplitAlwaysBelongsToWhoeverIsLoggedIn() throws Exception {
+        Person stranger = createPerson();
+        Map<String, Object> request = split(dinner, asha, 300.0, 1.0, 4.0);
+        request.put("userId", stranger.id());
+
+        assertThat(call(HttpMethod.POST, "/api/splits", me, request).result().path("userId").asText())
+                .isEqualTo(me.id());
+        assertThat(call(HttpMethod.GET, "/api/splits", stranger, null).result()).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private Person createPerson() throws Exception {
+        String email = "split_" + UUID.randomUUID() + "@example.com";
+        Person admin = new Person(null, logIn(ADMIN_EMAIL));
+        Reply created = call(HttpMethod.POST, "/api/user/create", admin, Map.of(
+                "name", "Split Test User",
+                "phoneNo", String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L)),
+                "email", email,
+                "password", PASSWORD,
+                "isShadow", 0));
+        assertThat(created.status()).isEqualTo(200);
+        Person person = new Person(created.result().asText(), logIn(email));
+        people.add(person);
+        return person;
+    }
+
+    private String logIn(String email) throws Exception {
+        ResponseEntity<String> reply = http.postForEntity(
+                "/api/login", Map.of("username", email, "password", PASSWORD), String.class);
+        assertThat(reply.getStatusCode().value()).isEqualTo(200);
+        return json.readTree(reply.getBody()).path("token").asText();
+    }
+
+    private Map<String, Object> expense(String name, double amount) {
+        return Map.of(
+                "transactionType", 1,
+                "name", name,
+                "date", LocalDate.now() + "T12:00:00.000",
+                "accountId", accountId,
+                "categoryId", categoryId,
+                "originalCurrency", "INR",
+                "originalAmount", amount,
+                "exchangeRate", 1);
+    }
+
+    private Map<String, Object> split(long transactionId, Long contactId, Double amount, Double weight, Double totalWeight) {
+        Map<String, Object> split = new HashMap<>();
+        split.put("transactionId", transactionId);
+        split.put("userId", me.id());
+        split.put("contactId", contactId);
+        split.put("amount", amount);
+        split.put("weight", weight);
+        split.put("totalWeight", totalWeight);
+        return split;
+    }
+
+    private long createSplit(long contactId, double amount, Double weight, Double totalWeight) throws Exception {
+        return create("/api/splits", split(dinner, contactId, amount, weight, totalWeight));
+    }
+
+    private long create(String path, Object body) throws Exception {
+        Reply reply = call(HttpMethod.POST, path, me, body);
+        assertThat(reply.status()).as(path).isEqualTo(200);
+        return reply.result().path("id").asLong();
+    }
+
+    private JsonNode get(String path) throws Exception {
+        Reply reply = call(HttpMethod.GET, path, me, null);
+        assertThat(reply.status()).as(path).isEqualTo(200);
+        return reply.result();
+    }
+
+    /**
+     * @param person who is logged in, or null to send no Authorization header
+     */
+    private Reply call(HttpMethod method, String path, Person person, Object body) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (person != null) {
+            headers.setBearerAuth(person.token());
+        }
+        ResponseEntity<String> response = http.exchange(path, method, new HttpEntity<>(body, headers), String.class);
+        String text = response.getBody();
+        // Not every refusal has a JSON body.
+        JsonNode result = text != null && text.startsWith("{") ? json.readTree(text).path("result") : json.nullNode();
+        return new Reply(response.getStatusCode().value(), result);
+    }
+
+    private static void assertSplit(JsonNode split, long id, double amount, Double weight, Double totalWeight) {
+        assertThat(split.path("id").asLong()).isEqualTo(id);
+        assertThat(split.path("amount").asDouble()).isEqualTo(amount);
+        assertThat(numberOrNull(split.path("weight"))).isEqualTo(weight);
+        assertThat(numberOrNull(split.path("totalWeight"))).isEqualTo(totalWeight);
+    }
+
+    private static Double numberOrNull(JsonNode value) {
+        return value.isNull() ? null : value.asDouble();
+    }
+}

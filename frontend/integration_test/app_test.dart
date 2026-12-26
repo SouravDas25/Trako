@@ -8,6 +8,7 @@ import 'package:tracko/main.dart' as app;
 import 'package:tracko/repositories/transaction_repository.dart';
 
 import 'external_login_scenarios.dart';
+import 'split_scenarios.dart';
 import 'ui_issue_scenarios.dart';
 
 /// End-to-end tests that drive the real UI against a **live backend**.
@@ -134,10 +135,10 @@ void useTallViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-/// Fills in the form that [addButton] opens (by default Home's + button),
-/// presses Save, and returns the description of the new expense.
+/// Fills in the form that [addButton] opens (by default Home's + button), does
+/// [beforeSave], presses Save, and returns the description of the new expense.
 Future<String> submitTransactionFromHome(WidgetTester tester,
-    {Finder? addButton}) async {
+    {Finder? addButton, Future<void> Function()? beforeSave}) async {
   addButton ??= find.byKey(const Key('home_add_button'));
   await waitFor(tester, addButton);
   await tester.tap(addButton);
@@ -155,6 +156,7 @@ Future<String> submitTransactionFromHome(WidgetTester tester,
   // Default type is DEBIT → category picker shows EXPENSE categories.
   await selectFromPicker(tester, const Key('add_category_picker'), 'FOOD');
   await selectFromPicker(tester, const Key('add_account_picker'), 'Cash');
+  await beforeSave?.call();
 
   // Save → real POST /api/transactions.
   final saveButton = find.byKey(const Key('add_save_button'));
@@ -221,5 +223,6 @@ void main() {
   });
 
   uiIssueScenarios();
+  splitScenarios();
   externalLoginScenarios();
 }

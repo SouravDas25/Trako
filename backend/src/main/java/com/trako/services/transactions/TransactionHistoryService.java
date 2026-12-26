@@ -90,8 +90,12 @@ public class TransactionHistoryService {
     }
 
     private TransactionSnapshot toSnapshot(Transaction t) {
-        List<SplitSnapshot> splits = splitRepository.findByTransactionId(t.getId()).stream()
-                .map(s -> new SplitSnapshot(s.getUserId(), s.getAmount(), s.getContactId(), s.getSettledAt(), s.getIsSettled()))
+        List<Split> current = splitRepository.findByTransactionId(t.getId());
+        // Only read here. If they stayed attached, Hibernate would refuse to delete their transaction.
+        current.forEach(entityManager::detach);
+        List<SplitSnapshot> splits = current.stream()
+                .map(s -> new SplitSnapshot(s.getUserId(), s.getAmount(), s.getContactId(), s.getSettledAt(), s.getIsSettled(),
+                        s.getWeight(), s.getTotalWeight()))
                 .collect(Collectors.toList());
         return new TransactionSnapshot(
                 t.getId(),
@@ -333,6 +337,8 @@ public class TransactionHistoryService {
                     split.setContactId(ss.contactId());
                     split.setSettledAt(ss.settledAt());
                     split.setIsSettled(ss.isSettled());
+                    split.setWeight(ss.weight());
+                    split.setTotalWeight(ss.totalWeight());
                     splitRepository.save(split);
                 }
             }

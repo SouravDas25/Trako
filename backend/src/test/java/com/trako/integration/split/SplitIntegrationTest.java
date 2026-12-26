@@ -143,6 +143,56 @@ public class SplitIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    private Split weightedSplit(Double weight, Double totalWeight) {
+        Split split = new Split();
+        split.setTransactionId(testTransaction.getId());
+        split.setUserId(testUser.getId());
+        split.setContactId(testContact.getId());
+        split.setAmount(25.00);
+        split.setWeight(weight);
+        split.setTotalWeight(totalWeight);
+        return split;
+    }
+
+    @Test
+    public void testCreateSplit_byWeight_isReturnedForTheTransaction() throws Exception {
+        mockMvc.perform(post("/api/splits")
+                        .header("Authorization", bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(weightedSplit(1.5, 6.0))))
+                .andExpect(status().isOk());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/splits/transaction/" + testTransaction.getId())
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result", hasSize(1)))
+                .andExpect(jsonPath("$.result[0].amount").value(25.00))
+                .andExpect(jsonPath("$.result[0].weight").value(1.5))
+                .andExpect(jsonPath("$.result[0].totalWeight").value(6.0));
+    }
+
+    @Test
+    public void testCreateSplit_invalidWeights_returnBadRequest() throws Exception {
+        Split[] invalid = {
+                weightedSplit(1.0, null),
+                weightedSplit(null, 4.0),
+                weightedSplit(5.0, 4.0),
+                weightedSplit(0.0, 4.0),
+                weightedSplit(-1.0, 4.0),
+        };
+        for (Split split : invalid) {
+            mockMvc.perform(post("/api/splits")
+                            .header("Authorization", bearerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(split)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(splitRepository.findByTransactionId(testTransaction.getId())).isEmpty();
+    }
+
     @Test
     public void testGetAllSplits() throws Exception {
         Split split1 = new Split();
