@@ -6,6 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:tracko/di/di.dart';
 
 class SelectBackendContactPage extends StatefulWidget {
+  /// Who is ticked at first.
+  final Set<Contact> selected;
+
+  const SelectBackendContactPage({Key? key, required this.selected})
+      : super(key: key);
+
   createState() {
     return _SelectBackendContactList();
   }
@@ -26,8 +32,9 @@ class _SelectBackendContactList
   List<_CustomContact> allContacts = <_CustomContact>[];
   List<_CustomContact> selectedContacts = <_CustomContact>[];
 
-  bool _isButtonDisabled = true;
-  int contactSelect = 0;
+  /// Nobody is an answer too, if there was somebody at first.
+  bool get _isButtonDisabled =>
+      selectedContacts.isEmpty && widget.selected.isEmpty;
 
   TextEditingController searchController = new TextEditingController();
   String filter = '';
@@ -65,8 +72,14 @@ class _SelectBackendContactList
     final list = await _repo.listMine();
     allContacts = list
         .where((c) => c.id != null)
-        .map((c) => _CustomContact(contact: c))
+        .map((c) => _CustomContact(
+            contact: c, isChecked: widget.selected.contains(c)))
         .toList();
+    // In the order in which they were added, so that whoever is new comes last.
+    selectedContacts = [
+      for (final c in widget.selected)
+        ...allContacts.where((customContact) => customContact.contact == c)
+    ];
     allContacts.sort((a, b) => a.contact.name.compareTo(b.contact.name));
     visibleContacts = allContacts;
   }
@@ -81,13 +94,6 @@ class _SelectBackendContactList
   void onCheckBoxHit(_CustomContact customContact, bool value) {
     setState(() {
       customContact.isChecked = value;
-      if (customContact.isChecked == true) {
-        contactSelect++;
-      } else {
-        contactSelect--;
-      }
-
-      _isButtonDisabled = contactSelect <= 0;
       if (value) {
         selectedContacts.add(customContact);
       } else {

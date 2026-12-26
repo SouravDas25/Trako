@@ -1,12 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/config/api_config.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
+import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/smart_add_item/components/split_manager_section.dart';
 import 'package:tracko/pages/split_page/SplitPage.dart';
 import 'package:tracko/repositories/account_repository.dart';
@@ -14,12 +17,25 @@ import 'package:tracko/repositories/category_repository.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:tracko/repositories/split_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
+import 'package:tracko/services/api_client.dart';
 import 'package:tracko/services/auth_service.dart';
 
 import 'app_test.dart';
 
+/// Nothing listens here, so a request sent to it fails like one to a server
+/// that is down.
+const String _deadServer = 'http://localhost:8099';
+
+const String _splitsOfExpense = '${ApiConfig.splits}/transaction/';
+
+Future<void> _untouched(RequestOptions request) async {}
+
+/// Holds up the app's requests, or sends them to [_deadServer].
+Future<void> Function(RequestOptions request) _intercept = _untouched;
+
 final Finder _homeFinder = find.byKey(const Key('home_scaffold'));
 final Finder _saveButton = find.byKey(const Key('add_save_button'));
+final Finder _descriptionField = find.byKey(const Key('add_description_field'));
 
 /// The field of the person at [index]. You are 0.
 Finder _field(int index) => find.byKey(Key('split_value_$index'));
@@ -118,7 +134,8 @@ Future<void> _removeFromSplit(WidgetTester tester, Contact contact) async {
   await pumpFor(tester, const Duration(milliseconds: 600));
 }
 
-/// Picks [contacts] on the page behind the Add button.
+/// Ticks [contacts] on the page behind the Add button, or unticks those who are
+/// in the split already.
 Future<void> _pickContacts(WidgetTester tester, List<Contact> contacts) async {
   await tester.tap(find.widgetWithText(TextButton, 'Add'));
   final search = find.widgetWithText(TextField, 'Search Contacts');
@@ -192,18 +209,39 @@ Future<List<Split>> _savedSplits(int id, List<Contact> contacts) async {
   ];
 }
 
-Future<void> _open(WidgetTester tester, String description) async {
+/// Opens the form from Home. It loads the transaction again after it opens.
+Future<void> _open(WidgetTester tester, String description,
+    {Duration loading = const Duration(seconds: 2)}) async {
   final tile = find.widgetWithText(TransactionTile, description);
   await waitFor(tester, tile);
   await tester.tap(tile);
   await waitFor(tester, find.byKey(const Key('add_amount_field')));
-  // The form loads the transaction again after it opens.
-  await pumpFor(tester, const Duration(seconds: 2));
+  await pumpFor(tester, loading);
+}
+
+/// Opens the form from Search, which does not know the splits.
+Future<void> _openFromSearch(WidgetTester tester, String description) async {
+  await tester.tap(find.byTooltip('Search'));
+  final field = find.widgetWithText(TextField, 'Search transactions...');
+  await waitFor(tester, field);
+  await pumpFor(tester, const Duration(milliseconds: 500));
+  // The number that only this expense has in its description.
+  await _tapAndEnter(tester, field, description.split(' ').last);
+  final tile = find.byWidgetPredicate(
+      (w) => w is SearchHitTile && w.hit.transaction.name == description);
+  await waitFor(tester, tile);
+  await tester.tap(tile);
+  await waitFor(tester, find.byKey(const Key('add_amount_field')));
+  await pumpFor(tester, const Duration(milliseconds: 500));
 }
 
 Future<void> _save(WidgetTester tester) async {
-  await tester.tap(_saveButton);
   final end = DateTime.now().add(const Duration(seconds: 20));
+  while (tester.widget<ElevatedButton>(_saveButton).onPressed == null) {
+    if (DateTime.now().isAfter(end)) throw TestFailure('Save stays disabled');
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.tap(_saveButton);
   while (_saveButton.evaluate().isNotEmpty) {
     if (DateTime.now().isAfter(end)) throw TestFailure('The form is still open');
     await tester.pump(const Duration(milliseconds: 100));
@@ -445,8 +483,7 @@ void splitScenarios() {
       // Something other than the split changes.
       await _open(tester, expense.name);
       final description = '${expense.name} edited';
-      await _tapAndEnter(
-          tester, find.byKey(const Key('add_description_field')), description);
+      await _tapAndEnter(tester, _descriptionField, description);
       await _save(tester);
       var after = await _savedSplits(expense.id!, contacts);
       expect(after.first.id, before.first.id);
@@ -572,10 +609,10 @@ void splitScenarios() {
       await _removeFromSplit(tester, bina);
       expect(_texts(tester), ['60.00', '40.00']);
 
-      // The contact page replaces the list, but not what was typed in.
-      await _pickContacts(tester, [bina, asha]);
-      expect(_texts(tester), ['30.00', '30.00', '40.00']);
-      expect(_locked(tester), [2]);
+      // The contact page knows that Asha is in the split.
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['30.00', '40.00', '30.00']);
+      expect(_locked(tester), [1]);
       await _save(tester);
       final saved = await _savedSplits(expense.id!, contacts);
       expect(saved.map((s) => s.amount), [40, 30]);
@@ -647,6 +684,418 @@ void splitScenarios() {
                 .amount,
             amount);
       }
+    });
+  });
+
+  group('The form of a split expense', () {
+    setUpAll(() async {
+      await setupDI();
+      sl<ApiClient>().dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(onRequest: (request, handler) async {
+          await _intercept(request);
+          handler.next(request);
+        }),
+      );
+    });
+
+    tearDown(() => _intercept = _untouched);
+
+    /// Lets the stored splits arrive [after] everything else.
+    void delaySplits(Duration after) =>
+        _intercept = (request) => request.path.startsWith(_splitsOfExpense)
+            ? Future.delayed(after)
+            : Future.value();
+
+    testWidgets('saves the new total, even if it is still loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      // The stored splits arrive while the save waits for its answer.
+      _intercept = (request) => request.method == 'PUT'
+          ? Future.delayed(const Duration(seconds: 3))
+          : request.path.startsWith(_splitsOfExpense)
+              ? Future.delayed(const Duration(milliseconds: 1500))
+              : Future.value();
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '18000');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await _savedSplits(expense.id!, contacts);
+      expect(saved.map((s) => s.amount), [60, 60]);
+    });
+
+    testWidgets('keeps splits that it has not loaded yet',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _openFromSearch(tester, expense.name);
+      await _tapAndEnter(tester, _descriptionField, '${expense.name} edited');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await _savedSplits(expense.id!, contacts);
+      expect(saved.map((s) => s.amount), [30, 30]);
+      expect((await sl<TransactionRepository>().getById(expense.id!)).name,
+          '${expense.name} edited');
+    });
+
+    testWidgets('keeps a change that is made as soon as it allows one',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await waitFor(tester, find.text(SplitMode.weight.label));
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      expect(_shownMode(tester), SplitMode.weight);
+      expect(_texts(tester), ['2', '1', '1']);
+    });
+
+    testWidgets('has no split if it became an income while it was loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '18000');
+      await tester.tap(find.text('Income'));
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      await selectFromPicker(tester, const Key('add_category_picker'), 'INCOME');
+      await _save(tester);
+
+      _intercept = _untouched;
+      expect(await sl<SplitRepository>().getByTransactionId(expense.id!),
+          isEmpty);
+      final saved = await sl<TransactionRepository>().getById(expense.id!);
+      expect(saved.transactionType, TransactionType.CREDIT);
+      expect(saved.originalAmount, 180);
+    });
+
+    testWidgets('lets the same people adjust to a total typed while it loads',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [30, 35]);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '20000');
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      // Bina pays the same as you, so she still adjusts.
+      expect(_texts(tester), ['85.00', '30.00', '85.00']);
+      expect(_locked(tester), [1]);
+    });
+
+    testWidgets('shows the currency of the expense while it is loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final expense = await _createExpense(100, [], [],
+          currency: 'USD', exchangeRate: 80);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      final currency = find.byType(DropdownButton<String>);
+      expect(tester.widget<DropdownButton<String>>(currency).value, 'USD');
+      // What is typed in before the end of the loading stays.
+      await _tapAndEnter(
+          tester,
+          find.descendant(
+              of: find
+                  .ancestor(
+                      of: find.text('Exchange Rate:'),
+                      matching: find.byType(Row))
+                  .first,
+              matching: find.byType(TextField)),
+          '90');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await sl<TransactionRepository>().getById(expense.id!);
+      expect(saved.originalCurrency, 'USD');
+      expect(saved.amount, 9000);
+    });
+
+    for (final (what, path) in [
+      ('splits', _splitsOfExpense),
+      ('contacts', ApiConfig.contacts),
+    ]) {
+      testWidgets('does not delete the splits if the $what do not load',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final contacts = await _createContacts();
+        final expense = await _createExpense(90, contacts, [30, 30],
+            weight: 1, totalWeight: 3);
+        await bootToHome(tester);
+
+        _intercept = (request) async {
+          if (request.method != 'GET' || !request.path.startsWith(path)) return;
+          await Future.delayed(const Duration(seconds: 2));
+          request.baseUrl = _deadServer;
+        };
+        await _openFromSearch(tester, expense.name);
+        final description = '${expense.name} edited';
+        await _tapAndEnter(tester, _descriptionField, description);
+        // Lets the loading fail. Windows takes a while to refuse a connection.
+        await pumpFor(tester, const Duration(seconds: 6));
+        _intercept = _untouched;
+        await tester.tap(_saveButton);
+        await pumpFor(tester, const Duration(seconds: 2));
+        var saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [30, 30]);
+
+        await waitFor(tester, find.text('Retry'));
+        await tester.tap(find.text('Retry'));
+        await waitFor(tester, find.byType(SegmentedButton<SplitMode>));
+        expect(_shownAmounts(tester), ['30.00', '30.00', '30.00']);
+        await _save(tester);
+        saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [30, 30]);
+        expect((await sl<TransactionRepository>().getById(expense.id!)).name,
+            description);
+      });
+    }
+
+    for (final what in ['category', 'account']) {
+      testWidgets('keeps the split when a new $what is added from there',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final contacts = await _createContacts();
+        final expense = await _createExpense(90, contacts, [30, 30],
+            weight: 1, totalWeight: 3);
+        await bootToHome(tester);
+
+        await _open(tester, expense.name);
+        await _choose(tester, SplitMode.amount);
+        await _enter(tester, 1, '40');
+        expect(_texts(tester), ['25.00', '40', '25.00']);
+
+        final picker = find.byKey(Key('add_${what}_picker'));
+        final row =
+            find.ancestor(of: picker, matching: find.byType(Row)).first;
+        await tester.tap(
+            find.descendant(of: row, matching: find.byIcon(Icons.add)));
+        final dialog = find.byType(AlertDialog);
+        await waitFor(tester, dialog);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        final name = 'E2E $what ${DateTime.now().microsecondsSinceEpoch}';
+        await _tapAndEnter(
+            tester,
+            find
+                .descendant(of: dialog, matching: find.byType(TextField))
+                .first,
+            name);
+        await tester.tap(find.descendant(
+            of: dialog, matching: find.widgetWithText(ElevatedButton, 'Add')));
+        // Lets the dialog close, and the form load what it needs.
+        await pumpFor(tester, const Duration(seconds: 2));
+        expect(_texts(tester), ['25.00', '40', '25.00']);
+        expect(_locked(tester), [1]);
+        // The new one is selected.
+        expect(find.descendant(of: picker, matching: find.text(name)),
+            findsOneWidget);
+        await _save(tester);
+
+        final saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [40, 25]);
+        final after = await sl<TransactionRepository>().getById(expense.id!);
+        if (what == 'category') {
+          final all = await sl<CategoryRepository>().getAll();
+          expect(after.categoryId, all.singleWhere((c) => c.name == name).id);
+        } else {
+          final all = await sl<AccountRepository>().getAllAccounts();
+          expect(after.accountId, all.singleWhere((a) => a.name == name).id);
+          // Other tests expect every expense to be in the same account.
+          await sl<TransactionRepository>().deleteById(expense.id!);
+          await sl<AccountRepository>().deleteAccount(after.accountId);
+        }
+      });
+    }
+
+    testWidgets('adds people to those who are in the split already',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts =
+          await _createContacts(['Asha', 'Bina', 'Chitra', 'Dev']);
+      final [asha, bina, chitra, dev] = contacts;
+      final expense = await _createExpense(100, [asha, bina], [30, 20]);
+      final before = await _savedSplits(expense.id!, [asha, bina]);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      expect(_texts(tester), ['50.00', '30.00', '20.00']);
+      expect(_locked(tester), [1, 2]);
+      await _pickContacts(tester, [chitra]);
+      expect(_texts(tester), ['25.00', '30.00', '20.00', '25.00']);
+      expect(_locked(tester), [1, 2]);
+
+      // Whoever is unticked leaves.
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['35.00', '30.00', '35.00']);
+      expect(_locked(tester), [1]);
+
+      // Whoever is not in the split has a chip.
+      Finder chip(Contact c) => find.widgetWithText(ActionChip, c.name);
+      expect(chip(asha), findsNothing);
+      expect(chip(chitra), findsNothing);
+      expect(chip(bina), findsOneWidget);
+      await _addToSplit(tester, [dev]);
+      expect(_texts(tester), ['23.34', '30.00', '23.33', '23.33']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, [asha, chitra, dev]);
+      expect(after.map((s) => s.amount), [30, 23.33, 23.33]);
+      expect(after.map((s) => s.isSettled), [1, 0, 0]);
+    });
+
+    testWidgets('keeps the weights when people are added or leave',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts(['Asha', 'Bina', 'Chitra']);
+      final [asha, bina, chitra] = contacts;
+      final expense = await _createExpense(100, [asha, bina], [20, 20],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      await _enter(tester, 1, '3');
+      await _pickContacts(tester, [chitra]);
+      expect(_texts(tester), ['2', '3', '1', '1']);
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['2', '3', '1']);
+
+      await _pickContacts(tester, [asha, chitra]);
+      expect(find.byType(SegmentedButton<SplitMode>), findsNothing);
+      await _save(tester);
+      expect(await sl<SplitRepository>().getByTransactionId(expense.id!),
+          isEmpty);
+    });
+
+    testWidgets('keeps who has paid back in a foreign currency',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      const share = 100 * 80 / 3;
+      final expense = await _createExpense(100, contacts, [share, share],
+          weight: 1, totalWeight: 3, currency: 'USD', exchangeRate: 80);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _choose(tester, SplitMode.amount);
+      expect(_locked(tester), [1]);
+      await _enter(tester, 2, '40');
+      expect(_texts(tester), ['26.67', '33.33', '40']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.isSettled)),
+          [(before.first.amount, 1), (3200, 0)]);
+    });
+
+    testWidgets('keeps amounts that are no whole cents in a foreign currency',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [2000, 3000],
+          currency: 'USD', exchangeRate: 83.5);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      // Only the description changes.
+      await _open(tester, expense.name);
+      expect(_texts(tester), ['40.12', '23.95', '35.93']);
+      final description = '${expense.name} edited';
+      await _tapAndEnter(tester, _descriptionField, description);
+      await _save(tester);
+      var after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.isSettled)), [(2000, 1), (3000, 0)]);
+
+      // Another amount is another debt.
+      await _open(tester, description);
+      await _enter(tester, 1, '23.96');
+      await _save(tester);
+      after = await _savedSplits(expense.id!, contacts);
+      expect(after.first.amount, closeTo(23.96 * 83.5, 0.001));
+      expect(after.map((s) => s.isSettled), [0, 0]);
+    });
+
+    testWidgets('knows who has paid back after a failed save',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      _intercept = (request) async {
+        if (request.method == 'PUT') request.baseUrl = _deadServer;
+      };
+      await _expectRefused(tester,
+          'Could not reach the server. Please check your connection.');
+
+      _intercept = _untouched;
+      await _choose(tester, SplitMode.amount);
+      expect(_locked(tester), [1]);
+      await _enter(tester, 2, '50');
+      expect(_texts(tester), ['10.00', '30.00', '50']);
+      await _save(tester);
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => s.amount), [30, 50]);
+      expect(after.map((s) => s.isSettled), [1, 0]);
+    });
+
+    testWidgets('says whose amount a lock belongs to',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [70, 20]);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _enter(tester, 0, '20');
+      expect(_locked(tester), [0, 2]);
+      expect(tester.widget<IconButton>(_lock(0)).tooltip, contains('your'));
+      expect(tester.widget<IconButton>(_lock(2)).tooltip,
+          contains(contacts[1].name));
     });
   });
 }

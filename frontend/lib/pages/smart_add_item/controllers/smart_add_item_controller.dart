@@ -47,7 +47,6 @@ class SmartAddItemController extends ChangeNotifier {
   List<String> availableCurrencies = ['INR'];
   Map<String, double> currencyRates = {};
 
-  List<Contact> frequentSplitters = [];
   Set<Contact> splitList = {};
   SplitMode splitMode = SplitMode.equal;
 
@@ -56,12 +55,25 @@ class SmartAddItemController extends ChangeNotifier {
 
   /// How those without a typed amount share the rest. Equally, if empty.
   final Map<Contact?, double> _restWeights = {};
+
+  /// What the backend has, by contact. Kept here, because a save replaces the
+  /// splits of [transaction] even if it fails.
+  Map<int?, Split> _storedSplits = {};
   List<Category> categories = [];
   List<Account> accounts = [];
   List<Contact> myContacts = [];
+
+  /// Who can be added to the split with one tap.
+  List<Contact> get frequentSplitters =>
+      myContacts.where((c) => !splitList.contains(c)).toList();
+
   late final ContactRepository _contactRepo;
 
   bool isLoading = true;
+  bool loadFailed = false;
+
+  /// Whether the splits are known, so that they can be changed and saved.
+  bool get isLoaded => !isLoading && !loadFailed;
 
   SmartAddItemController(this.transaction) : isEdit = transaction.id != null {
     _contactRepo = sl<ContactRepository>();
@@ -93,6 +105,8 @@ class SmartAddItemController extends ChangeNotifier {
     transferToAccountId = transaction.toAccountId ?? transaction.accountId;
     nameController.text = transaction.name;
     transactionType = transaction.transactionType;
+    // The others are not known yet.
+    availableCurrencies = [selectedCurrency];
 
     _readSplits();
   }
@@ -104,100 +118,97 @@ class SmartAddItemController extends ChangeNotifier {
 
   Future<void> initData() async {
     isLoading = true;
+    loadFailed = false;
     notifyListeners();
 
     try {
-      final user = await sl<SessionService>().fetchMe();
-      baseCurrency = user.baseCurrency.isNotEmpty ? user.baseCurrency : 'INR';
-
-      availableCurrencies = [baseCurrency];
-      currencyRates = {};
-
-      if (user.secondaryCurrencies.isNotEmpty) {
-        for (var uc in user.secondaryCurrencies) {
-          if (!availableCurrencies.contains(uc.currencyCode)) {
-            availableCurrencies.add(uc.currencyCode);
-          }
-          currencyRates[uc.currencyCode] = uc.exchangeRate;
-        }
-      }
-
-      if (transaction.originalCurrency != null &&
-          transaction.originalCurrency!.isNotEmpty) {
-        if (!availableCurrencies.contains(transaction.originalCurrency!)) {
-          availableCurrencies.add(transaction.originalCurrency!);
-        }
-      }
-
-      if (transaction.id == null && transaction.originalCurrency == null) {
-        selectedCurrency = baseCurrency;
-        exchangeRateController.text = '1.0';
-      } else if (transaction.originalCurrency != null &&
-          availableCurrencies.contains(transaction.originalCurrency)) {
-        selectedCurrency = transaction.originalCurrency!;
-      }
+      await _load();
     } catch (e) {
-      print("Error initializing user data: $e");
+      print("Error loading the form: $e");
+      loadFailed = true;
     }
 
-    try {
-      if (isEdit && transaction.id != null) {
-        // Reload transaction to get full details (like linkedTransactionId) which might be missing from list DTO
-        final fullTx = await TransactionController.findById(transaction.id!);
-        if (fullTx != null) {
-          // Update local state from full transaction
-          transaction.linkedTransactionId = fullTx.linkedTransactionId;
-          transaction.transactionType = fullTx.transactionType;
-          transaction.accountId = fullTx.accountId;
-
-          if (transaction.isTransfer &&
-              transaction.linkedTransactionId != null) {
-            try {
-              final linkedTx = await TransactionController.findById(
-                  transaction.linkedTransactionId!);
-              if (linkedTx != null) {
-                if (transaction.transactionType == TransactionType.DEBIT) {
-                  transferFromAccountId = transaction.accountId;
-                  transferToAccountId = linkedTx.accountId;
-                } else {
-                  transferFromAccountId = linkedTx.accountId;
-                  transferToAccountId = transaction.accountId;
-                }
-              }
-            } catch (e) {
-              print("Error loading linked transaction: $e");
-            }
-          }
-        }
-      }
-
-      categories = await CategoryController.getAllCategories();
-      accounts = await AccountController.getAllAccounts();
-      myContacts = await _contactRepo.listMine();
-
-      _ensureValidCategorySelection();
-
-      await TransactionController.loadSplits(transaction);
-      _readSplits();
-
-      if (splitList.isEmpty && transactionType == TransactionType.DEBIT) {
-        frequentSplitters = await _contactRepo.listMine();
-      }
-    } catch (e) {
-      print("Error loading external data: $e");
-    }
-
-    updateCalculatedAmount();
     isLoading = false;
     notifyListeners();
+  }
+
+  Future<void> _load() async {
+    // All at once, because nothing can be saved before they are done.
+    final (user, fullTx, allCategories, allAccounts, contacts, _) = await (
+      sl<SessionService>().fetchMe(),
+      // Reload transaction to get full details (like linkedTransactionId) which might be missing from list DTO
+      isEdit
+          ? TransactionController.findById(transaction.id!)
+          : Future<Transaction?>.value(),
+      CategoryController.getAllCategories(),
+      AccountController.getAllAccounts(),
+      _contactRepo.listMine(),
+      TransactionController.loadSplits(transaction),
+    ).wait;
+    final linkedTx = await _loadLinked(fullTx?.linkedTransactionId);
+    if (_isDisposed) return;
+
+    // The form changes only now that everything is there. A failure leaves it
+    // as it is, and nothing that was typed in meanwhile gets lost.
+    baseCurrency = user.baseCurrency.isNotEmpty ? user.baseCurrency : 'INR';
+    availableCurrencies = {
+      baseCurrency,
+      ...user.secondaryCurrencies.map((uc) => uc.currencyCode),
+      if (transaction.originalCurrency?.isNotEmpty ?? false)
+        transaction.originalCurrency!,
+    }.toList();
+    currencyRates = {
+      for (final uc in user.secondaryCurrencies)
+        uc.currencyCode: uc.exchangeRate
+    };
+    if (transaction.id == null && transaction.originalCurrency == null) {
+      selectedCurrency = baseCurrency;
+      exchangeRateController.text = '1.0';
+    }
+
+    categories = allCategories;
+    accounts = allAccounts;
+    myContacts = contacts;
+    _ensureValidCategorySelection();
+    _readSplits();
+
+    // An expense that has become an income meanwhile has no splits.
+    if (transactionType != transaction.transactionType) {
+      setTransactionType(transactionType);
+    }
+
+    if (fullTx != null) {
+      transaction.linkedTransactionId = fullTx.linkedTransactionId;
+      transaction.transactionType = fullTx.transactionType;
+      transaction.accountId = fullTx.accountId;
+    }
+    if (linkedTx != null) {
+      final isDebit = transaction.transactionType == TransactionType.DEBIT;
+      transferFromAccountId =
+          isDebit ? transaction.accountId : linkedTx.accountId;
+      transferToAccountId =
+          isDebit ? linkedTx.accountId : transaction.accountId;
+    }
+    updateCalculatedAmount();
+  }
+
+  /// The other side of a transfer.
+  Future<Transaction?> _loadLinked(int? id) async {
+    if (id == null) return null;
+    try {
+      return await TransactionController.findById(id);
+    } catch (e) {
+      print("Error loading linked transaction: $e");
+      return null;
+    }
   }
 
   /// Takes over who the transaction is split with, and how.
   void _readSplits() {
     splitList = Set<Contact>.from(transaction.contacts);
-    final byContact = {for (final s in transaction.splits) s.contactId: s};
+    _storedSplits = {for (final s in transaction.splits) s.contactId: s};
     final splits =
-        splitList.map((c) => byContact[c.id]).whereType<Split>().toList();
+        splitList.map((c) => _storedSplits[c.id]).whereType<Split>().toList();
 
     splitMode = SplitMode.equal;
     _typedAmounts.clear();
@@ -219,7 +230,9 @@ class SmartAddItemController extends ChangeNotifier {
         final rate = transaction.exchangeRate ?? 1.0;
         splitMode = SplitMode.amount;
         final amounts = splits.map((s) => _cents(s.amount / rate)).toList();
-        final yours = _totalCents - amounts.reduce((a, b) => a + b);
+        // Another total may have been typed in already.
+        final yours =
+            _cents(transaction.amount / rate) - amounts.reduce((a, b) => a + b);
         for (final (i, contact) in splitList.indexed) {
           // Whoever pays the same as you shared the rest with you.
           if ((amounts[i] - yours).abs() > 1 || _isSettled(contact)) {
@@ -232,8 +245,7 @@ class SmartAddItemController extends ChangeNotifier {
     _showBalancedAmounts();
   }
 
-  bool _isSettled(Contact contact) => transaction.splits
-      .any((s) => s.contactId == contact.id && s.isSettled == 1);
+  bool _isSettled(Contact contact) => _storedSplits[contact.id]?.isSettled == 1;
 
   static String _weightText(double weight) =>
       weight.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -417,6 +429,18 @@ class SmartAddItemController extends ChangeNotifier {
     }
   }
 
+  /// What [contact] owes in the base currency when they pay [share].
+  double _owedAmount(Contact contact, double share, double exchangeRate) {
+    final owed = share * exchangeRate;
+    final stored = _storedSplits[contact.id]?.amount;
+    if (stored == null) return owed;
+    // Typed amounts are rounded to a cent of the expense's currency. Whoever
+    // still pays the same there owes what is stored.
+    final isRounded = splitMode == SplitMode.amount || _isSettled(contact);
+    final isSame = (owed - stored).abs() < 0.005 * exchangeRate + 1e-6;
+    return isRounded && isSame ? stored : owed;
+  }
+
   /// The splits to save, in the base currency.
   List<Split> _buildSplits(double exchangeRate) {
     final shares = splitShares;
@@ -432,7 +456,7 @@ class SmartAddItemController extends ChangeNotifier {
         Split()
           ..contactId = contact.id
           ..contact = contact
-          ..amount = shares[i + 1] * exchangeRate
+          ..amount = _owedAmount(contact, shares[i + 1], exchangeRate)
           ..weight = hasWeights ? weights[i + 1] : null
           ..totalWeight = hasWeights ? weights.reduce((a, b) => a + b) : null
     ];
@@ -469,6 +493,24 @@ class SmartAddItemController extends ChangeNotifier {
     final ids = filtered.map((c) => c.id).whereType<int>().toSet();
     if (categoryId != 0 && ids.contains(categoryId)) return;
     categoryId = 0;
+  }
+
+  /// Takes over a category that was just added, and selects it if it fits.
+  Future<void> addNewCategory() async {
+    final known = categories.map((c) => c.id).toSet();
+    categories = await CategoryController.getAllCategories();
+    final added = filteredCategories.where((c) => !known.contains(c.id));
+    if (added.isNotEmpty) categoryId = added.last.id!;
+    notifyListeners();
+  }
+
+  /// Takes over an account that was just added, and selects it.
+  Future<void> addNewAccount() async {
+    final known = accounts.map((a) => a.id).toSet();
+    accounts = await AccountController.getAllAccounts();
+    final added = accounts.where((a) => !known.contains(a.id));
+    if (added.isNotEmpty) accountId = added.last.id!;
+    notifyListeners();
   }
 
   void setTransactionType(int type) {
@@ -528,7 +570,6 @@ class SmartAddItemController extends ChangeNotifier {
   }
 
   Future<void> addSplit(Contact backendContact) async {
-    frequentSplitters.remove(backendContact);
     if (!splitList.contains(backendContact)) {
       splitList.add(backendContact);
       splitValueControllers.add(TextEditingController(text: _newSplitValue));
@@ -538,7 +579,6 @@ class SmartAddItemController extends ChangeNotifier {
   }
 
   void syncSplits(List<Contact> contacts) {
-    frequentSplitters.clear();
     final values = {
       for (final (i, contact) in splitList.indexed)
         contact: splitValueControllers[i + 1].text
@@ -548,6 +588,7 @@ class SmartAddItemController extends ChangeNotifier {
     _setSplitValues(
         [yours, ...splitList.map((c) => values[c] ?? _newSplitValue)]);
     _typedAmounts.removeWhere((c, _) => c != null && !splitList.contains(c));
+    if (splitList.isEmpty) setSplitMode(SplitMode.equal);
     _showBalancedAmounts();
     notifyListeners();
   }
@@ -645,7 +686,8 @@ class SmartAddItemController extends ChangeNotifier {
   Future<void> callSplitPage(BuildContext context) async {
     List<Contact>? result = await Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => SelectBackendContactPage()),
+      MaterialPageRoute(
+          builder: (context) => SelectBackendContactPage(selected: splitList)),
     );
     if (result != null) {
       syncSplits(result);

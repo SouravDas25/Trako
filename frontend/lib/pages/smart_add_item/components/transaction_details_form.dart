@@ -15,7 +15,9 @@ class TransactionDetailsForm extends StatelessWidget {
   final int categoryId;
   final List<Category> filteredCategories;
   final Function(int) onCategoryChanged;
-  final Function onAddCategory;
+
+  /// Called once a category is added. Without it, none can be added.
+  final Function? onAddCategory;
   final int accountId;
   final int transferFromAccountId;
   final int transferToAccountId;
@@ -23,7 +25,9 @@ class TransactionDetailsForm extends StatelessWidget {
   final Function(int) onAccountChanged;
   final Function(int) onTransferFromAccountChanged;
   final Function(int) onTransferToAccountChanged;
-  final Function onAddAccount;
+
+  /// Called once an account is added. Without it, none can be added.
+  final Function? onAddAccount;
   final TextEditingController nameController;
   final String dateLabel;
   final VoidCallback? onSwapTransferAccounts;
@@ -117,11 +121,11 @@ class TransactionDetailsForm extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 10),
-              _addButton(context, onTap: () {
+              _addButton(context, onTap: onAddCategory == null ? null : () {
                 showDialog(
                   context: context,
                   builder: (_) => CategoryDialog(
-                    callback: onAddCategory,
+                    callback: onAddCategory!,
                     categoryType: transactionType == TransactionType.CREDIT
                         ? 'INCOME'
                         : 'EXPENSE',
@@ -202,11 +206,11 @@ class TransactionDetailsForm extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 10),
-              _addButton(context, onTap: () {
+              _addButton(context, onTap: onAddAccount == null ? null : () {
                 showDialog(
                   context: context,
                   builder: (_) => AccountDialog(
-                    callback: onAddAccount,
+                    callback: onAddAccount!,
                   ),
                 );
               }),
@@ -226,7 +230,7 @@ class TransactionDetailsForm extends StatelessWidget {
     );
   }
 
-  Widget _addButton(BuildContext context, {required VoidCallback onTap}) {
+  Widget _addButton(BuildContext context, {required VoidCallback? onTap}) {
     return Ink(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
@@ -241,8 +245,11 @@ class TransactionDetailsForm extends StatelessWidget {
           height: 48,
           width: 48,
           alignment: Alignment.center,
-          child:
-              Icon(Icons.add, size: 20, color: Theme.of(context).colorScheme.onSurface),
+          child: Icon(Icons.add,
+              size: 20,
+              color: onTap == null
+                  ? Theme.of(context).disabledColor
+                  : Theme.of(context).colorScheme.onSurface),
         ),
       ),
     );
