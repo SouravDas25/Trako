@@ -14,6 +14,7 @@ import com.trako.entities.TransactionHistory;
 import com.trako.enums.HistoryOperation;
 import com.trako.enums.TransactionDbType;
 import com.trako.exceptions.NotFoundException;
+import com.trako.repositories.ContactRepository;
 import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.TransactionRepository;
@@ -55,6 +56,9 @@ public class TransactionHistoryService {
 
     @Autowired
     private SplitRepository splitRepository;
+
+    @Autowired
+    private ContactRepository contactRepository;
 
     @Autowired
     private TransactionValidationService validationService;
@@ -286,6 +290,10 @@ public class TransactionHistoryService {
         entityManager.clear();
 
         List<TransactionSnapshot> snapshots = parseSnapshots(entry.getSnapshot());
+        if (HistoryOperation.CREATE.name().equals(entry.getOperation())) {
+            List<SplitSnapshot> splits = firstSplits(userId, entry.getTransactionId());
+            snapshots = snapshots.stream().map(s -> s.withSplits(splits)).collect(Collectors.toList());
+        }
         for (TransactionSnapshot snapshot : snapshots) {
             applySnapshot(userId, snapshot);
         }
@@ -297,8 +305,20 @@ public class TransactionHistoryService {
         audit.setOperation(HistoryOperation.REVERT.name());
         audit.setLinkedTransactionId(entry.getLinkedTransactionId());
         audit.setChangedAt(new Date());
-        audit.setSnapshot(entry.getSnapshot());
+        audit.setSnapshot(serialize(snapshots));
         historyRepository.save(audit);
+    }
+
+    /**
+     * The splits a transaction had before it was changed for the first time, or null if it never
+     * was. Splits are added after the CREATE entry is recorded, so that one does not have them.
+     */
+    private List<SplitSnapshot> firstSplits(String userId, Long transactionId) {
+        return historyRepository.findFirstByUserIdAndTransactionIdAndOperationInOrderById(userId, transactionId,
+                        List.of(HistoryOperation.UPDATE.name(), HistoryOperation.DELETE.name()))
+                .map(this::primarySnapshot)
+                .map(TransactionSnapshot::splits)
+                .orElse(null);
     }
 
     private void applySnapshot(String userId, TransactionSnapshot snapshot) {
@@ -307,13 +327,13 @@ public class TransactionHistoryService {
 
         Optional<Transaction> existing = transactionRepository.findById(snapshot.id());
         if (existing.isPresent()) {
-            // Roll back an edit: overwrite the live row. Splits are managed separately and are not
-            // changed by a transaction edit, so they are left as-is.
+            // Roll back an edit: overwrite the live row.
             Transaction t = existing.get();
+            deleteLegFromLaterConversion(userId, t, snapshot);
             applyFields(t, snapshot);
             transactionRepository.save(t);
         } else {
-            // Restore a deleted transaction, preserving its id, then re-create its splits.
+            // Restore a deleted transaction, preserving its id.
             transactionRepository.insertWithId(
                     snapshot.id(),
                     snapshot.transactionType(),
@@ -328,21 +348,65 @@ public class TransactionHistoryService {
                     snapshot.exchangeRate(),
                     snapshot.linkedTransactionId()
             );
-            if (snapshot.splits() != null) {
-                for (SplitSnapshot ss : snapshot.splits()) {
-                    Split split = new Split();
-                    split.setTransactionId(snapshot.id());
-                    split.setUserId(ss.userId());
-                    split.setAmount(ss.amount());
-                    split.setContactId(ss.contactId());
-                    split.setSettledAt(ss.settledAt());
-                    split.setIsSettled(ss.isSettled());
-                    split.setWeight(ss.weight());
-                    split.setTotalWeight(ss.totalWeight());
-                    splitRepository.save(split);
-                }
-            }
         }
+        // Null if they are not known, like in snapshots from before splits were recorded.
+        if (snapshot.splits() != null) {
+            applySplits(userId, snapshot.id(), snapshot.splits());
+        }
+    }
+
+    /**
+     * Converting a transaction into a transfer creates a second one. If that happened after the
+     * snapshot, it has to go, or the money would stay in the other account.
+     */
+    private void deleteLegFromLaterConversion(String userId, Transaction t, TransactionSnapshot snapshot) {
+        Long legId = t.getLinkedTransactionId();
+        if (legId == null || legId.equals(snapshot.linkedTransactionId())) {
+            return;
+        }
+        transactionRepository.findById(legId)
+                .filter(leg -> t.getId().equals(leg.getLinkedTransactionId()))
+                .ifPresent(leg -> {
+                    validationService.validateAccountOwnership(userId, leg.getAccountId());
+                    transactionRepository.delete(leg);
+                });
+    }
+
+    /**
+     * Gives the transaction the splits of a snapshot. A current split that is the same stays as it
+     * is, because it can have been settled since. Splits of deleted contacts are left out.
+     */
+    private void applySplits(String userId, Long transactionId, List<SplitSnapshot> snapshots) {
+        List<Split> outdated = new ArrayList<>(splitRepository.findByTransactionId(transactionId));
+        for (SplitSnapshot ss : snapshots) {
+            Optional<Split> same = outdated.stream().filter(s -> isSameSplit(s, ss)).findFirst();
+            if (same.isPresent()) {
+                outdated.remove(same.get());
+                continue;
+            }
+            if (ss.contactId() != null && contactRepository.findByIdAndUserId(ss.contactId(), userId).isEmpty()) {
+                continue;
+            }
+            Split split = new Split();
+            split.setTransactionId(transactionId);
+            split.setUserId(ss.userId());
+            split.setAmount(ss.amount());
+            split.setContactId(ss.contactId());
+            split.setSettledAt(ss.settledAt());
+            split.setIsSettled(ss.isSettled());
+            split.setWeight(ss.weight());
+            split.setTotalWeight(ss.totalWeight());
+            splitRepository.save(split);
+        }
+        splitRepository.deleteAll(outdated);
+    }
+
+    private boolean isSameSplit(Split split, SplitSnapshot snapshot) {
+        return Objects.equals(split.getContactId(), snapshot.contactId())
+                // Amounts are calculated anew on each save. The app compares them like this, too.
+                && Math.abs(split.getAmount() - snapshot.amount()) < 0.005
+                && Objects.equals(split.getWeight(), snapshot.weight())
+                && Objects.equals(split.getTotalWeight(), snapshot.totalWeight());
     }
 
     private void applyFields(Transaction t, TransactionSnapshot snapshot) {

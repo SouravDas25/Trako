@@ -172,7 +172,8 @@ public class SplitController {
                 return Response.unauthorized();
             }
         }
-        // Ensure split is associated to current owner
+        // A new split of the current owner, whatever id the request has
+        split.setId(null);
         split.setUserId(currentUserId);
         Split saved = splitService.save(split);
         return Response.ok(saved, "Split created successfully");

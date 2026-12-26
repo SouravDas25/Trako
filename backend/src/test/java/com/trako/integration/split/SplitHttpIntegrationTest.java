@@ -2,12 +2,15 @@ package com.trako.integration.split;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trako.entities.TransactionHistory;
+import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.UsersRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -44,6 +47,10 @@ public class SplitHttpIntegrationTest {
      * Seeded by GlobalStartupSeeder in the dev and test profiles.
      */
     private static final String ADMIN_EMAIL = "admin@mail.com";
+    /**
+     * The key in {@link #splitsByContact()} of a split without a contact.
+     */
+    private static final long NO_CONTACT = 0;
 
     @Autowired
     private TestRestTemplate http;
@@ -56,6 +63,12 @@ public class SplitHttpIntegrationTest {
      */
     @Autowired
     private UsersRepository usersRepository;
+
+    /**
+     * For making an entry look like one from an older version.
+     */
+    @Autowired
+    private TransactionHistoryRepository historyRepository;
 
     private final List<Person> people = new ArrayList<>();
 
@@ -227,6 +240,303 @@ public class SplitHttpIntegrationTest {
         assertThat(binas.path("isSettled").asInt()).isZero();
     }
 
+    @Test
+    void undoingAnEdit_bringsTheSplitsBack() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+        editDinner("Late dinner", 2000);
+        deleteSplit(ashas);
+        deleteSplit(binas);
+        createSplit(asha, 1000, 1.0, 2.0);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 450.50, null, null);
+        assertThat(splits.get(bina).path("isSettled").asInt()).isZero();
+    }
+
+    @Test
+    void undoingAnEdit_keepsAPaymentThatWasRecordedSince() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 300, 1.0, 4.0);
+        editDinner("Late dinner", 1200);
+        deleteSplit(binas);
+        createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+
+        revertLatest("UPDATE");
+
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), ashas, 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 300, 1.0, 4.0);
+    }
+
+    @Test
+    void undoingAnEdit_leavesOutTheSplitsOfDeletedContacts() throws Exception {
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        deleteSplit(ashas);
+        deleteSplit(binas);
+        createSplit(bina, 1000, 1.0, 2.0);
+        assertThat(call(HttpMethod.DELETE, "/api/contacts/" + asha, me, null).status()).isEqualTo(200);
+
+        revertLatest("UPDATE");
+
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(bina);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 300, 1.0, 4.0);
+    }
+
+    @Test
+    void undoingAnEdit_leavesTheSplitsAloneIfTheHistoryDoesNotHaveThem() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        TransactionHistory entry = historyRepository
+                .findByUserIdAndTransactionIdAndOperationOrderByChangedAtDesc(me.id(), dinner, "UPDATE").get(0);
+        String withoutSplits = entry.getSnapshot().replaceAll("\"splits\":\\[.*?]", "\"splits\":null");
+        assertThat(withoutSplits).isNotEqualTo(entry.getSnapshot());
+        entry.setSnapshot(withoutSplits);
+        historyRepository.save(entry);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+    }
+
+    /**
+     * The history entry of the creation is older than the splits, so it does not have them.
+     */
+    @Test
+    void goingBackToTheCreation_keepsTheSplitsOfATransactionThatWasNotEdited() throws Exception {
+        long id = createSplit(asha, 300, 1.0, 4.0);
+
+        revertLatest("CREATE");
+
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+    }
+
+    @Test
+    void goingBackToTheCreation_bringsBackTheSplitsFromBeforeTheFirstEdit() throws Exception {
+        long first = createSplit(asha, 300, 1.0, 4.0);
+        editDinner("Late dinner", 2000);
+        deleteSplit(first);
+        long second = createSplit(bina, 1000, 1.0, 2.0);
+        editDinner("Early dinner", 3000);
+        deleteSplit(second);
+        createSplit(bina, 1500, 1.0, 2.0);
+
+        // The second time, there is an entry of the first time in between.
+        for (int i = 0; i < 2; i++) {
+            revertLatest("CREATE");
+
+            assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+            Map<Long, JsonNode> splits = splitsByContact();
+            assertThat(splits).containsOnlyKeys(asha);
+            assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        }
+
+        // And the entry that this left behind can be reverted to as well.
+        revertLatest("REVERT");
+        assertThat(splitsByContact()).containsOnlyKeys(asha);
+    }
+
+    @Test
+    void restoringATransaction_leavesOutTheSplitsOfDeletedContacts() throws Exception {
+        createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + binas, me, null);
+        create("/api/splits", split(dinner, null, 100.0, null, null));
+        assertThat(call(HttpMethod.DELETE, "/api/transactions/" + dinner, me, null).status()).isEqualTo(200);
+        assertThat(call(HttpMethod.DELETE, "/api/contacts/" + asha, me, null).status()).isEqualTo(200);
+
+        revertLatest("DELETE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        Map<Long, JsonNode> restored = splitsByContact();
+        assertThat(restored).containsOnlyKeys(bina, NO_CONTACT);
+        assertThat(restored.get(bina).path("amount").asDouble()).isEqualTo(450.50);
+        assertThat(restored.get(bina).path("isSettled").asInt()).isEqualTo(1);
+        assertThat(restored.get(NO_CONTACT).path("amount").asDouble()).isEqualTo(100);
+    }
+
+    // -------------------------------------------------------------- transfers
+
+    @Test
+    void turningAnExpenseIntoATransfer_removesItsSplits_andUndoingItBringsThemBack() throws Exception {
+        long bank = createBank();
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+        JsonNode before = get("/api/transactions/" + dinner);
+        LocalDate today = LocalDate.now();
+        String inTheBank = "/api/accounts/" + bank + "/transactions?month=" + today.getMonthValue() + "&year=" + today.getYear();
+
+        long incoming = turnDinnerIntoTransfer(bank);
+
+        assertThat(get("/api/splits")).isEmpty();
+        assertThat(get("/api/splits/unsettled")).isEmpty();
+        assertThat(get(inTheBank).path("transactions")).hasSize(1);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner)).isEqualTo(before);
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 450.50, null, null);
+        assertThat(splits.get(bina).path("isSettled").asInt()).isZero();
+
+        // The money is not in the bank anymore, either.
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + incoming, me, null).status()).isEqualTo(404);
+        assertThat(get(inTheBank).path("transactions")).isEmpty();
+    }
+
+    /**
+     * A transfer that was an expense for a while has another incoming transaction than before.
+     */
+    @Test
+    void undoingBothConversionsOfATransfer_leavesOnlyItsOwnTransactions() throws Exception {
+        long bank = createBank();
+        dinner = createTransfer(bank, "INR", 100, 1);
+        JsonNode outgoing = get("/api/transactions/" + dinner);
+        long firstIncoming = outgoing.path("linkedTransactionId").asLong();
+        editDinner("Dinner", 1200);
+        createSplit(asha, 300, 1.0, 4.0);
+        long secondIncoming = turnDinnerIntoTransfer(bank);
+        assertThat(secondIncoming).isNotEqualTo(firstIncoming);
+
+        // The oldest of the two changes, so this undoes both at once.
+        JsonNode updates = get("/api/transactions/" + dinner + "/history?operation=UPDATE");
+        assertThat(updates).hasSize(2);
+        revert(updates.get(1).path("id").asLong());
+
+        assertThat(get("/api/transactions/" + dinner)).isEqualTo(outgoing);
+        assertThat(get("/api/transactions/" + firstIncoming).path("linkedTransactionId").asLong()).isEqualTo(dinner);
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + secondIncoming, me, null).status()).isEqualTo(404);
+        assertThat(get("/api/splits")).isEmpty();
+    }
+
+    /**
+     * Both halves of a transfer stay, however far back it goes.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE", "CREATE"})
+    void undoingAnEditOfATransfer_keepsBothOfItsTransactions(String operation) throws Exception {
+        long bank = createBank();
+        long outgoing = createTransfer(bank, "INR", 100, 1);
+        long incoming = get("/api/transactions/" + outgoing).path("linkedTransactionId").asLong();
+        assertThat(call(HttpMethod.PUT, "/api/transactions/" + outgoing, me,
+                Map.of("transactionType", 3, "toAccountId", bank, "originalAmount", 250)).status()).isEqualTo(200);
+
+        JsonNode history = get("/api/transactions/" + outgoing + "/history?operation=" + operation);
+        assertThat(call(HttpMethod.POST, "/api/transactions/history/" + history.get(0).path("id").asLong() + "/revert",
+                me, null).status()).isEqualTo(200);
+
+        JsonNode reverted = get("/api/transactions/" + outgoing);
+        assertThat(reverted.path("originalAmount").asDouble()).isEqualTo(100);
+        assertThat(reverted.path("linkedTransactionId").asLong()).isEqualTo(incoming);
+        assertThat(get("/api/transactions/" + incoming).path("linkedTransactionId").asLong()).isEqualTo(outgoing);
+    }
+
+    @ParameterizedTest(name = "type {0}")
+    @ValueSource(ints = {1, 2})
+    void turningATransferIntoAnExpenseOrIncome_takesOverAllFields(int type) throws Exception {
+        long bank = createBank();
+        long transfer = createTransfer(bank, "INR", 100, 1);
+        long incoming = get("/api/transactions/" + transfer).path("linkedTransactionId").asLong();
+        String date = LocalDate.now().minusDays(40) + "T08:30:00";
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me, Map.of(
+                "transactionType", type,
+                "name", "Trip",
+                "comments", "With Asha",
+                "date", date + ".000",
+                "accountId", bank,
+                "categoryId", categoryId,
+                "originalCurrency", "USD",
+                "originalAmount", 50,
+                "exchangeRate", 80));
+
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode converted = get("/api/transactions/" + transfer);
+        assertThat(converted.path("transactionType").asInt()).isEqualTo(type);
+        assertThat(converted.path("name").asText()).isEqualTo("Trip");
+        assertThat(converted.path("comments").asText()).isEqualTo("With Asha");
+        assertThat(converted.path("date").asText()).startsWith(date);
+        assertThat(converted.path("accountId").asLong()).isEqualTo(bank);
+        assertThat(converted.path("categoryId").asLong()).isEqualTo(categoryId);
+        assertThat(converted.path("originalCurrency").asText()).isEqualTo("USD");
+        assertThat(converted.path("originalAmount").asDouble()).isEqualTo(50);
+        assertThat(converted.path("exchangeRate").asDouble()).isEqualTo(80);
+        assertThat(converted.path("amount").asDouble()).isEqualTo(4000);
+        assertThat(converted.path("isCountable").asInt()).isEqualTo(1);
+        assertThat(converted.path("linkedTransactionId").isNull()).isTrue();
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + incoming, me, null).status()).isEqualTo(404);
+    }
+
+    @Test
+    void turningATransferIntoAnExpense_keepsWhatTheRequestDoesNotHave() throws Exception {
+        long transfer = createTransfer(createBank(), "USD", 50, 80);
+        JsonNode before = get("/api/transactions/" + transfer);
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me,
+                Map.of("transactionType", 1, "categoryId", categoryId, "originalAmount", 60));
+
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode converted = get("/api/transactions/" + transfer);
+        assertThat(converted.path("amount").asDouble()).isEqualTo(4800);
+        for (String field : List.of("name", "comments", "date", "accountId", "originalCurrency", "exchangeRate")) {
+            assertThat(converted.path(field)).as(field).isEqualTo(before.path(field));
+        }
+    }
+
+    /**
+     * As in any other update of an expense: a rate belongs to its currency.
+     */
+    @Test
+    void turningATransferIntoAnExpense_looksUpTheRateOfANewCurrency() throws Exception {
+        long transfer = createTransfer(createBank(), "USD", 50, 80);
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me,
+                Map.of("transactionType", 1, "categoryId", categoryId, "originalCurrency", "INR"));
+
+        assertThat(reply.status()).isEqualTo(200);
+        assertThat(get("/api/transactions/" + transfer).path("exchangeRate").asDouble()).isEqualTo(1);
+    }
+
+    @Test
+    void turningATransferIntoAnExpense_checksTheFields() throws Exception {
+        long transfer = createTransfer(createBank(), "INR", 100, 1);
+        JsonNode before = get("/api/transactions/" + transfer);
+        Person stranger = createPerson();
+        long theirAccount = call(HttpMethod.POST, "/api/accounts", stranger, Map.of("name", "Theirs", "currency", "INR"))
+                .result().path("id").asLong();
+        long theirCategory = call(HttpMethod.POST, "/api/categories", stranger, Map.of("name", "Theirs", "categoryType", "EXPENSE"))
+                .result().path("id").asLong();
+
+        assertThat(convert(transfer, "accountId", theirAccount).status()).isEqualTo(401);
+        assertThat(convert(transfer, "categoryId", theirCategory).status()).isEqualTo(401);
+        assertThat(convert(transfer, "originalAmount", 0).status()).isEqualTo(400);
+        assertThat(convert(transfer, "exchangeRate", -1).status()).isEqualTo(400);
+
+        assertThat(get("/api/transactions/" + transfer)).isEqualTo(before);
+        long incoming = before.path("linkedTransactionId").asLong();
+        assertThat(get("/api/transactions/" + incoming).path("linkedTransactionId").asLong()).isEqualTo(transfer);
+    }
+
     // --------------------------------------------------------------- refusing
 
     @ParameterizedTest(name = "amount {0}, weight {1} of {2}")
@@ -311,6 +621,20 @@ public class SplitHttpIntegrationTest {
         assertThat(call(HttpMethod.GET, "/api/splits", stranger, null).result()).isEmpty();
     }
 
+    @Test
+    void anIdInTheRequest_isIgnored() throws Exception {
+        long existing = createSplit(asha, 300, 1.0, 4.0);
+        Map<String, Object> request = split(dinner, bina, 450.50, null, null);
+        request.put("id", existing);
+
+        long created = create("/api/splits", request);
+
+        assertThat(created).isNotEqualTo(existing);
+        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(2);
+        assertSplit(get("/api/splits/" + existing), existing, 300, 1.0, 4.0);
+        assertSplit(get("/api/splits/" + created), created, 450.50, null, null);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Person createPerson() throws Exception {
@@ -360,6 +684,82 @@ public class SplitHttpIntegrationTest {
 
     private long createSplit(long contactId, double amount, Double weight, Double totalWeight) throws Exception {
         return create("/api/splits", split(dinner, contactId, amount, weight, totalWeight));
+    }
+
+    private long createBank() throws Exception {
+        return create("/api/accounts", Map.of("name", "Bank", "currency", "INR"));
+    }
+
+    /**
+     * @return the outgoing one of its two transactions
+     */
+    private long createTransfer(long toAccountId, String currency, double amount, double exchangeRate) throws Exception {
+        return create("/api/transactions", Map.of(
+                "transactionType", 3,
+                "name", "To the bank",
+                "comments", "Savings",
+                "date", LocalDate.now() + "T12:00:00.000",
+                "accountId", accountId,
+                "toAccountId", toAccountId,
+                "originalCurrency", currency,
+                "originalAmount", amount,
+                "exchangeRate", exchangeRate));
+    }
+
+    /**
+     * @return the incoming one of its two transactions
+     */
+    private long turnDinnerIntoTransfer(long toAccountId) throws Exception {
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + dinner, me,
+                Map.of("transactionType", 3, "toAccountId", toAccountId, "name", "To the bank"));
+        assertThat(reply.status()).isEqualTo(200);
+        long incoming = get("/api/transactions/" + dinner).path("linkedTransactionId").asLong();
+        assertThat(get("/api/transactions/" + incoming).path("accountId").asLong()).isEqualTo(toAccountId);
+        return incoming;
+    }
+
+    /**
+     * Turns a transfer into an expense with one {@code field} that is not as it should be.
+     */
+    private Reply convert(long transfer, String field, Object value) throws Exception {
+        Map<String, Object> request = new HashMap<>(expense("Trip", 100));
+        request.put(field, value);
+        return call(HttpMethod.PUT, "/api/transactions/" + transfer, me, request);
+    }
+
+    private void deleteSplit(long id) throws Exception {
+        assertThat(call(HttpMethod.DELETE, "/api/splits/" + id, me, null).status()).isEqualTo(200);
+    }
+
+    /**
+     * Like the app, which changes the splits after this with requests of their own.
+     */
+    private void editDinner(String name, double amount) throws Exception {
+        assertThat(call(HttpMethod.PUT, "/api/transactions/" + dinner, me, expense(name, amount)).status())
+                .isEqualTo(200);
+    }
+
+    /**
+     * The splits of the dinner. Fails if a contact has more than one.
+     */
+    private Map<Long, JsonNode> splitsByContact() throws Exception {
+        Map<Long, JsonNode> byContact = new HashMap<>();
+        for (JsonNode split : get("/api/splits/transaction/" + dinner)) {
+            assertThat(byContact.put(split.path("contactId").asLong(), split)).isNull();
+        }
+        return byContact;
+    }
+
+    /**
+     * Undoes the last change of the dinner that was an {@code operation}.
+     */
+    private void revertLatest(String operation) throws Exception {
+        revert(get("/api/transactions/" + dinner + "/history?operation=" + operation).get(0).path("id").asLong());
+    }
+
+    private void revert(long historyId) throws Exception {
+        assertThat(call(HttpMethod.POST, "/api/transactions/history/" + historyId + "/revert", me, null).status())
+                .isEqualTo(200);
     }
 
     private long create(String path, Object body) throws Exception {

@@ -125,6 +125,28 @@ public class RecurringTransactionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    public void create_ignoresAnIdInTheRequest() throws Exception {
+        RecurringTransaction existing = recurringTransactionRepository.saveAndFlush(buildRt(monthsFromNow(1)));
+        RecurringTransaction request = buildRt(monthsFromNow(2));
+        request.setId(existing.getId());
+        request.setName("Another RT");
+
+        String response = mockMvc.perform(post("/api/recurring-transactions")
+                        .header("Authorization", bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        long created = objectMapper.readTree(response).path("result").path("id").asLong();
+        assertNotEquals(existing.getId(), created);
+        mockMvc.perform(get("/api/recurring-transactions/{id}", existing.getId())
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.name").value("Test RT"));
+    }
+
+    @Test
     public void create_withPastStartDate_backfillsMissedTransactions() {
         // Start 3 months ago → should create at least 3 monthly transactions immediately.
         // Exact count is 3 or 4 depending on whether the advanced nextRunDate is still <= now
