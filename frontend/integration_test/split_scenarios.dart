@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
@@ -14,12 +15,23 @@ import 'package:tracko/repositories/category_repository.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:tracko/repositories/split_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
+import 'package:tracko/services/api_client.dart';
 import 'package:tracko/services/auth_service.dart';
 
 import 'app_test.dart';
 
+/// Nothing listens here, so a request sent to it fails like one to a server
+/// that is down.
+const String _deadServer = 'http://localhost:8099';
+
+Future<void> _untouched(RequestOptions request) async {}
+
+/// Changes the app's requests, for example sends them to [_deadServer].
+Future<void> Function(RequestOptions request) _intercept = _untouched;
+
 final Finder _homeFinder = find.byKey(const Key('home_scaffold'));
 final Finder _saveButton = find.byKey(const Key('add_save_button'));
+final Finder _descriptionField = find.byKey(const Key('add_description_field'));
 
 /// The field of the person at [index]. You are 0.
 Finder _field(int index) => find.byKey(Key('split_value_$index'));
@@ -445,8 +457,7 @@ void splitScenarios() {
       // Something other than the split changes.
       await _open(tester, expense.name);
       final description = '${expense.name} edited';
-      await _tapAndEnter(
-          tester, find.byKey(const Key('add_description_field')), description);
+      await _tapAndEnter(tester, _descriptionField, description);
       await _save(tester);
       var after = await _savedSplits(expense.id!, contacts);
       expect(after.first.id, before.first.id);
@@ -647,6 +658,49 @@ void splitScenarios() {
                 .amount,
             amount);
       }
+    });
+  });
+
+  group('The form of a split expense', () {
+    setUpAll(() async {
+      await setupDI();
+      sl<ApiClient>().dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(onRequest: (request, handler) async {
+          await _intercept(request);
+          handler.next(request);
+        }),
+      );
+    });
+
+    tearDown(() => _intercept = _untouched);
+
+    testWidgets('knows who has paid back after a failed save',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      _intercept = (request) async {
+        if (request.method == 'PUT') request.baseUrl = _deadServer;
+      };
+      await _expectRefused(tester,
+          'Could not reach the server. Please check your connection.');
+
+      _intercept = _untouched;
+      await _choose(tester, SplitMode.amount);
+      expect(_locked(tester), [1]);
+      await _enter(tester, 2, '50');
+      expect(_texts(tester), ['10.00', '30.00', '50']);
+      await _save(tester);
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => s.amount), [30, 50]);
+      expect(after.map((s) => s.isSettled), [1, 0]);
     });
   });
 }

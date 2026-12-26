@@ -56,6 +56,10 @@ class SmartAddItemController extends ChangeNotifier {
 
   /// How those without a typed amount share the rest. Equally, if empty.
   final Map<Contact?, double> _restWeights = {};
+
+  /// What the backend has, by contact. Kept here, because a save replaces the
+  /// splits of [transaction] even if it fails.
+  Map<int?, Split> _storedSplits = {};
   List<Category> categories = [];
   List<Account> accounts = [];
   List<Contact> myContacts = [];
@@ -195,9 +199,9 @@ class SmartAddItemController extends ChangeNotifier {
   /// Takes over who the transaction is split with, and how.
   void _readSplits() {
     splitList = Set<Contact>.from(transaction.contacts);
-    final byContact = {for (final s in transaction.splits) s.contactId: s};
+    _storedSplits = {for (final s in transaction.splits) s.contactId: s};
     final splits =
-        splitList.map((c) => byContact[c.id]).whereType<Split>().toList();
+        splitList.map((c) => _storedSplits[c.id]).whereType<Split>().toList();
 
     splitMode = SplitMode.equal;
     _typedAmounts.clear();
@@ -232,8 +236,7 @@ class SmartAddItemController extends ChangeNotifier {
     _showBalancedAmounts();
   }
 
-  bool _isSettled(Contact contact) => transaction.splits
-      .any((s) => s.contactId == contact.id && s.isSettled == 1);
+  bool _isSettled(Contact contact) => _storedSplits[contact.id]?.isSettled == 1;
 
   static String _weightText(double weight) =>
       weight.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
