@@ -311,6 +311,20 @@ public class SplitHttpIntegrationTest {
         assertThat(call(HttpMethod.GET, "/api/splits", stranger, null).result()).isEmpty();
     }
 
+    @Test
+    void anIdInTheRequest_isIgnored() throws Exception {
+        long existing = createSplit(asha, 300, 1.0, 4.0);
+        Map<String, Object> request = split(dinner, bina, 450.50, null, null);
+        request.put("id", existing);
+
+        long created = create("/api/splits", request);
+
+        assertThat(created).isNotEqualTo(existing);
+        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(2);
+        assertSplit(get("/api/splits/" + existing), existing, 300, 1.0, 4.0);
+        assertSplit(get("/api/splits/" + created), created, 450.50, null, null);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Person createPerson() throws Exception {

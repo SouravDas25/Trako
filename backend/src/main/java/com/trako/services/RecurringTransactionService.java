@@ -62,6 +62,8 @@ public class RecurringTransactionService {
         validationService.validateCategoryOwnership(userId, recurringTransaction.getCategoryId());
         validationService.validateAccountOwnership(userId, recurringTransaction.getToAccountId());
 
+        // A new one, whatever id the request has
+        recurringTransaction.setId(null);
         recurringTransaction.setUserId(userId);
 
         // Ensure nextRunDate is set. If not, default to startDate
