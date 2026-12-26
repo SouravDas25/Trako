@@ -6,9 +6,23 @@ A full-stack expense management app: Flutter mobile UI, Spring Boot API, and a C
 
 - Track expenses and income across multiple accounts and currencies
 - Zero-based budgeting with real-time usage tracking
-- Transfer money between accounts with split tracking
+- Split expenses with contacts, equally, by weights or by amounts, and see who owes you
+- Transfer money between accounts
 - JWT authentication (username/password & phone)
 - CLI tools for power users and automation
+
+## How It Works
+
+Your month at a glance, an expense split with friends, what they owe you, and your budget:
+
+<p>
+  <img src="docs/images/home.png" width="170" alt="Home: the balance, income and expenses of a month, and the transactions by day.">
+  <img src="docs/images/split-weights.png" width="170" alt="An expense of 9,000 rupees split by weights: Ben has weight 2 and pays 4,500, the two others pay 2,250 each.">
+  <img src="docs/images/splits.png" width="170" alt="The Splits page: each contact and the amount that they still owe.">
+  <img src="docs/images/budget.png" width="170" alt="The budget of a month: a bar for each category with what is left, red where more was spent than planned.">
+</p>
+
+> Step by step, with more pictures → **[App Guide](docs/README.md)**
 
 ## Architecture
 
@@ -99,6 +113,7 @@ Backend API runs at `http://localhost:8080`. Uses H2 in-memory database in devel
 
 | Guide | Description |
 |-------|-------------|
+| **[App Guide](docs/README.md)** | How to use the app, step by step with pictures |
 | **[Startup Guide](README-STARTUP.md)** | Configuration, env variables, troubleshooting |
 | **[CLI Guide](cli/README.md)** | Full CLI command reference |
 | **[CSV Import](money-manager-converter/README.md)** | Migrate data from Money Manager etc. |
