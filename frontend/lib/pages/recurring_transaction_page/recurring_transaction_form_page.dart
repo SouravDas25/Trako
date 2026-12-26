@@ -498,13 +498,17 @@ class _RecurringTransactionFormPageState
             Border.all(color: Theme.of(context).dividerColor.withOpacity(0.1)),
       ),
       padding: EdgeInsets.symmetric(vertical: 4),
-      child: SwitchListTile(
-        title: Text('Active', style: TextStyle(fontWeight: FontWeight.w600)),
-        secondary: Icon(Icons.power_settings_new,
-            color: _isActive ? Colors.green : Colors.grey),
-        value: _isActive,
-        activeColor: _themeColor,
-        onChanged: (v) => setState(() => _isActive = v),
+      // The ripple of a tap would be hidden behind the colour above.
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          title: Text('Active', style: TextStyle(fontWeight: FontWeight.w600)),
+          secondary: Icon(Icons.power_settings_new,
+              color: _isActive ? Colors.green : Colors.grey),
+          value: _isActive,
+          activeColor: _themeColor,
+          onChanged: (v) => setState(() => _isActive = v),
+        ),
       ),
     );
   }

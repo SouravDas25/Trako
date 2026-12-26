@@ -92,6 +92,16 @@ Future<List<String>> _createExpenses(int count, double amount) async {
   return descriptions;
 }
 
+Future<void> _openRecurringTransactions(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Settings'));
+  final entry = find.text('Recurring Transactions');
+  await waitFor(tester, entry);
+  await pumpFor(tester, const Duration(milliseconds: 500));
+  await tester.tap(entry);
+  await waitFor(tester, find.byType(FloatingActionButton));
+  await pumpFor(tester, const Duration(milliseconds: 500));
+}
+
 final Finder _homeList = find.descendant(
     of: find.byType(DailyTransactionView), matching: find.byType(Scrollable));
 
@@ -642,6 +652,22 @@ void uiIssueScenarios() {
       await waitFor(tester, find.byType(CategoryTransactionsPage));
       await pumpFor(tester, const Duration(milliseconds: 500));
       expect(find.byType(YearlySummaryView), findsOneWidget);
+    });
+
+    testWidgets('a tap on Active in the recurring form can be seen',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await bootToHome(tester);
+      await _openRecurringTransactions(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      final active = find.widgetWithText(SwitchListTile, 'Active');
+      await waitFor(tester, active);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+
+      // Flutter itself fails the test if the ripple would be hidden.
+      await tester.tap(active);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(tester.widget<SwitchListTile>(active).value, isFalse);
     });
 
     testWidgets('the login button is teal like the app, with readable text',
