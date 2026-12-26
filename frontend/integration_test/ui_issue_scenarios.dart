@@ -941,6 +941,18 @@ void uiIssueScenarios() {
         expect(saved.categoryId, (await _categoryNamed('TRANSFER')).id);
       });
 
+      testWidgets('on the page to change or delete categories',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await bootToHome(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await waitFor(tester, find.text('Categories'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        await tester.tap(find.text('Categories'));
+        await waitFor(tester, find.text('TRAVEL'));
+        expect(find.text('TRANSFER'), findsNothing);
+      });
+
       testWidgets('on Budget, unless there is money in it',
           (WidgetTester tester) async {
         useTallViewport(tester);
