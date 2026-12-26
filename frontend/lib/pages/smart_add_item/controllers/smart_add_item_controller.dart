@@ -47,7 +47,6 @@ class SmartAddItemController extends ChangeNotifier {
   List<String> availableCurrencies = ['INR'];
   Map<String, double> currencyRates = {};
 
-  List<Contact> frequentSplitters = [];
   Set<Contact> splitList = {};
   SplitMode splitMode = SplitMode.equal;
 
@@ -63,6 +62,11 @@ class SmartAddItemController extends ChangeNotifier {
   List<Category> categories = [];
   List<Account> accounts = [];
   List<Contact> myContacts = [];
+
+  /// Who can be added to the split with one tap.
+  List<Contact> get frequentSplitters =>
+      myContacts.where((c) => !splitList.contains(c)).toList();
+
   late final ContactRepository _contactRepo;
 
   bool isLoading = true;
@@ -167,9 +171,7 @@ class SmartAddItemController extends ChangeNotifier {
     myContacts = contacts;
     _ensureValidCategorySelection();
     _readSplits();
-    if (splitList.isEmpty && transactionType == TransactionType.DEBIT) {
-      frequentSplitters = List.of(contacts);
-    }
+
     // An expense that has become an income meanwhile has no splits.
     if (transactionType != transaction.transactionType) {
       setTransactionType(transactionType);
@@ -568,7 +570,6 @@ class SmartAddItemController extends ChangeNotifier {
   }
 
   Future<void> addSplit(Contact backendContact) async {
-    frequentSplitters.remove(backendContact);
     if (!splitList.contains(backendContact)) {
       splitList.add(backendContact);
       splitValueControllers.add(TextEditingController(text: _newSplitValue));
@@ -578,7 +579,6 @@ class SmartAddItemController extends ChangeNotifier {
   }
 
   void syncSplits(List<Contact> contacts) {
-    frequentSplitters.clear();
     final values = {
       for (final (i, contact) in splitList.indexed)
         contact: splitValueControllers[i + 1].text
@@ -588,6 +588,7 @@ class SmartAddItemController extends ChangeNotifier {
     _setSplitValues(
         [yours, ...splitList.map((c) => values[c] ?? _newSplitValue)]);
     _typedAmounts.removeWhere((c, _) => c != null && !splitList.contains(c));
+    if (splitList.isEmpty) setSplitMode(SplitMode.equal);
     _showBalancedAmounts();
     notifyListeners();
   }
@@ -685,7 +686,8 @@ class SmartAddItemController extends ChangeNotifier {
   Future<void> callSplitPage(BuildContext context) async {
     List<Contact>? result = await Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => SelectBackendContactPage()),
+      MaterialPageRoute(
+          builder: (context) => SelectBackendContactPage(selected: splitList)),
     );
     if (result != null) {
       syncSplits(result);

@@ -134,7 +134,8 @@ Future<void> _removeFromSplit(WidgetTester tester, Contact contact) async {
   await pumpFor(tester, const Duration(milliseconds: 600));
 }
 
-/// Picks [contacts] on the page behind the Add button.
+/// Ticks [contacts] on the page behind the Add button, or unticks those who are
+/// in the split already.
 Future<void> _pickContacts(WidgetTester tester, List<Contact> contacts) async {
   await tester.tap(find.widgetWithText(TextButton, 'Add'));
   final search = find.widgetWithText(TextField, 'Search Contacts');
@@ -608,10 +609,10 @@ void splitScenarios() {
       await _removeFromSplit(tester, bina);
       expect(_texts(tester), ['60.00', '40.00']);
 
-      // The contact page replaces the list, but not what was typed in.
-      await _pickContacts(tester, [bina, asha]);
-      expect(_texts(tester), ['30.00', '30.00', '40.00']);
-      expect(_locked(tester), [2]);
+      // The contact page knows that Asha is in the split.
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['30.00', '40.00', '30.00']);
+      expect(_locked(tester), [1]);
       await _save(tester);
       final saved = await _savedSplits(expense.id!, contacts);
       expect(saved.map((s) => s.amount), [40, 30]);
@@ -940,6 +941,68 @@ void splitScenarios() {
         }
       });
     }
+
+    testWidgets('adds people to those who are in the split already',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts =
+          await _createContacts(['Asha', 'Bina', 'Chitra', 'Dev']);
+      final [asha, bina, chitra, dev] = contacts;
+      final expense = await _createExpense(100, [asha, bina], [30, 20]);
+      final before = await _savedSplits(expense.id!, [asha, bina]);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      expect(_texts(tester), ['50.00', '30.00', '20.00']);
+      expect(_locked(tester), [1, 2]);
+      await _pickContacts(tester, [chitra]);
+      expect(_texts(tester), ['25.00', '30.00', '20.00', '25.00']);
+      expect(_locked(tester), [1, 2]);
+
+      // Whoever is unticked leaves.
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['35.00', '30.00', '35.00']);
+      expect(_locked(tester), [1]);
+
+      // Whoever is not in the split has a chip.
+      Finder chip(Contact c) => find.widgetWithText(ActionChip, c.name);
+      expect(chip(asha), findsNothing);
+      expect(chip(chitra), findsNothing);
+      expect(chip(bina), findsOneWidget);
+      await _addToSplit(tester, [dev]);
+      expect(_texts(tester), ['23.34', '30.00', '23.33', '23.33']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, [asha, chitra, dev]);
+      expect(after.map((s) => s.amount), [30, 23.33, 23.33]);
+      expect(after.map((s) => s.isSettled), [1, 0, 0]);
+    });
+
+    testWidgets('keeps the weights when people are added or leave',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts(['Asha', 'Bina', 'Chitra']);
+      final [asha, bina, chitra] = contacts;
+      final expense = await _createExpense(100, [asha, bina], [20, 20],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      await _enter(tester, 1, '3');
+      await _pickContacts(tester, [chitra]);
+      expect(_texts(tester), ['2', '3', '1', '1']);
+      await _pickContacts(tester, [bina]);
+      expect(_texts(tester), ['2', '3', '1']);
+
+      await _pickContacts(tester, [asha, chitra]);
+      expect(find.byType(SegmentedButton<SplitMode>), findsNothing);
+      await _save(tester);
+      expect(await sl<SplitRepository>().getByTransactionId(expense.id!),
+          isEmpty);
+    });
 
     testWidgets('keeps who has paid back in a foreign currency',
         (WidgetTester tester) async {
