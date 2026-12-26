@@ -885,6 +885,62 @@ void splitScenarios() {
       });
     }
 
+    for (final what in ['category', 'account']) {
+      testWidgets('keeps the split when a new $what is added from there',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final contacts = await _createContacts();
+        final expense = await _createExpense(90, contacts, [30, 30],
+            weight: 1, totalWeight: 3);
+        await bootToHome(tester);
+
+        await _open(tester, expense.name);
+        await _choose(tester, SplitMode.amount);
+        await _enter(tester, 1, '40');
+        expect(_texts(tester), ['25.00', '40', '25.00']);
+
+        final picker = find.byKey(Key('add_${what}_picker'));
+        final row =
+            find.ancestor(of: picker, matching: find.byType(Row)).first;
+        await tester.tap(
+            find.descendant(of: row, matching: find.byIcon(Icons.add)));
+        final dialog = find.byType(AlertDialog);
+        await waitFor(tester, dialog);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        final name = 'E2E $what ${DateTime.now().microsecondsSinceEpoch}';
+        await _tapAndEnter(
+            tester,
+            find
+                .descendant(of: dialog, matching: find.byType(TextField))
+                .first,
+            name);
+        await tester.tap(find.descendant(
+            of: dialog, matching: find.widgetWithText(ElevatedButton, 'Add')));
+        // Lets the dialog close, and the form load what it needs.
+        await pumpFor(tester, const Duration(seconds: 2));
+        expect(_texts(tester), ['25.00', '40', '25.00']);
+        expect(_locked(tester), [1]);
+        // The new one is selected.
+        expect(find.descendant(of: picker, matching: find.text(name)),
+            findsOneWidget);
+        await _save(tester);
+
+        final saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [40, 25]);
+        final after = await sl<TransactionRepository>().getById(expense.id!);
+        if (what == 'category') {
+          final all = await sl<CategoryRepository>().getAll();
+          expect(after.categoryId, all.singleWhere((c) => c.name == name).id);
+        } else {
+          final all = await sl<AccountRepository>().getAllAccounts();
+          expect(after.accountId, all.singleWhere((a) => a.name == name).id);
+          // Other tests expect every expense to be in the same account.
+          await sl<TransactionRepository>().deleteById(expense.id!);
+          await sl<AccountRepository>().deleteAccount(after.accountId);
+        }
+      });
+    }
+
     testWidgets('keeps who has paid back in a foreign currency',
         (WidgetTester tester) async {
       _usePhoneViewport(tester);

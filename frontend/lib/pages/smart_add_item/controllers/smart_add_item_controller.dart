@@ -493,6 +493,24 @@ class SmartAddItemController extends ChangeNotifier {
     categoryId = 0;
   }
 
+  /// Takes over a category that was just added, and selects it if it fits.
+  Future<void> addNewCategory() async {
+    final known = categories.map((c) => c.id).toSet();
+    categories = await CategoryController.getAllCategories();
+    final added = filteredCategories.where((c) => !known.contains(c.id));
+    if (added.isNotEmpty) categoryId = added.last.id!;
+    notifyListeners();
+  }
+
+  /// Takes over an account that was just added, and selects it.
+  Future<void> addNewAccount() async {
+    final known = accounts.map((a) => a.id).toSet();
+    accounts = await AccountController.getAllAccounts();
+    final added = accounts.where((a) => !known.contains(a.id));
+    if (added.isNotEmpty) accountId = added.last.id!;
+    notifyListeners();
+  }
+
   void setTransactionType(int type) {
     if (type == TransactionType.CREDIT || type == TransactionType.TRANSFER) {
       splitList.clear();

@@ -60,6 +60,16 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
     );
   }
 
+  /// Shows a category or an account that was added from here.
+  Future<void> _showNew(Future<void> Function() load) async {
+    try {
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      await FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+    }
+  }
+
   Future<void> _save() async {
     bool isSuccessfulSave = false;
     LoadingDialog.show(context);
@@ -172,9 +182,9 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
                   categoryId: _controller.categoryId,
                   filteredCategories: _controller.filteredCategories,
                   onCategoryChanged: _controller.setCategory,
-                  onAddCategory: () {
-                    _controller.initData();
-                  },
+                  onAddCategory: _controller.isLoading
+                      ? null
+                      : () => _showNew(_controller.addNewCategory),
                   accountId: _controller.accountId,
                   transferFromAccountId: _controller.transferFromAccountId,
                   transferToAccountId: _controller.transferToAccountId,
@@ -184,9 +194,9 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
                       _controller.setTransferFromAccount,
                   onTransferToAccountChanged:
                       _controller.setTransferToAccount,
-                  onAddAccount: () {
-                    _controller.initData();
-                  },
+                  onAddAccount: _controller.isLoading
+                      ? null
+                      : () => _showNew(_controller.addNewAccount),
                   nameController: _controller.nameController,
                   onSwapTransferAccounts: _controller.swapTransferAccounts,
                 ),
