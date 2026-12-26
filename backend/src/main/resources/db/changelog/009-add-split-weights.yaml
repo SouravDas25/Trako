@@ -1,0 +1,16 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 009-add-split-weights
+            author: sd25
+            changes:
+                # A split by weight owes weight / total_weight of its transaction. Both are empty
+                # when the amount of the split was typed in.
+                -   addColumn:
+                        tableName: splits
+                        columns:
+                            -   column:
+                                    name: weight
+                                    type: ${double.type}
+                            -   column:
+                                    name: total_weight
+                                    type: ${double.type}

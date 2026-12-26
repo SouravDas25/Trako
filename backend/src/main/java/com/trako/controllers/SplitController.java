@@ -153,6 +153,14 @@ public class SplitController {
         if (txId == null) {
             return Response.badRequest("transactionId required");
         }
+        Double weight = split.getWeight();
+        Double totalWeight = split.getTotalWeight();
+        if ((weight == null) != (totalWeight == null)) {
+            return Response.badRequest("weight and totalWeight have to be given together");
+        }
+        if (weight != null && weight > totalWeight) {
+            return Response.badRequest("weight cannot be more than totalWeight");
+        }
         boolean owned = transactionRepository.countByIdAndUserId(txId, currentUserId) > 0;
         if (!owned) {
             return Response.unauthorized();

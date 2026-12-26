@@ -261,6 +261,8 @@ class TransactionRepository {
     s.contactId = (json['contactId'] as num?)?.toInt() ??
         (json['contact_id'] as num?)?.toInt();
     s.amount = ((json['amount'] as num?) ?? 0).toDouble();
+    s.weight = (json['weight'] as num?)?.toDouble();
+    s.totalWeight = (json['totalWeight'] as num?)?.toDouble();
     s.isSettled = (json['isSettled'] ?? json['is_settled'] ?? 0) as int;
     return s;
   }

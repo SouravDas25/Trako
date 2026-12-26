@@ -8,6 +8,11 @@ class Split {
   int userId = 0;
   int? contactId;
   double amount = 0.0;
+
+  /// This contact's part of [totalWeight], the weights of everyone together,
+  /// you included. Null when the amount was typed in.
+  double? weight;
+  double? totalWeight;
   int isSettled = 0;
   DateTime settledAt = DateTime.now();
   Transaction? transaction;

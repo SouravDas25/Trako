@@ -183,14 +183,17 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
                     SplitManagerSection(
                       frequentSplitters: _controller.frequentSplitters,
                       splitList: _controller.splitList,
-                      splitAmountControllers:
-                          _controller.splitAmountControllers,
-                      amount: _controller.castAmountText2Double(
-                          _controller.amountController.text),
+                      mode: _controller.splitMode,
+                      valueControllers: _controller.splitValueControllers,
+                      shares: _controller.splitShares,
                       currencySymbol: _controller.selectedCurrency,
                       onCallSplitPage: () => _controller.callSplitPage(context),
                       onAddSplit: _controller.addSplit,
                       onDeleteSplit: _controller.removeSplit,
+                      onModeChanged: _controller.setSplitMode,
+                      onValueChanged: _controller.onSplitValueChanged,
+                      isFixed: _controller.isSplitFixed,
+                      onRelease: _controller.releaseSplit,
                     ),
                   ],
                   SizedBox(height: 10),

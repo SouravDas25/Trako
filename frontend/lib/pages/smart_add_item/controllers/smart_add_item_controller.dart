@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:math';
+
+import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_masked_text2/flutter_masked_text2.dart';
 import 'package:tracko/component/select_backend_contact.dart';
 import 'package:tracko/controllers/AccountController.dart';
@@ -7,6 +9,7 @@ import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/models/account.dart';
 import 'package:tracko/models/category.dart';
 import 'package:tracko/models/contact.dart';
+import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:tracko/services/SessionService.dart';
@@ -24,7 +27,10 @@ class SmartAddItemController extends ChangeNotifier {
   final TextEditingController exchangeRateController =
       TextEditingController(text: '1.0');
   final TextEditingController nameController = TextEditingController();
-  List<TextEditingController> splitAmountControllers = [];
+
+  /// The weight or the amount of each person, depending on [splitMode]. You come
+  /// first, then [splitList] in order.
+  List<TextEditingController> splitValueControllers = [];
 
   // State
   DateTime date = DateTime.now();
@@ -43,6 +49,13 @@ class SmartAddItemController extends ChangeNotifier {
 
   List<Contact> frequentSplitters = [];
   Set<Contact> splitList = {};
+  SplitMode splitMode = SplitMode.equal;
+
+  /// The amounts that were typed in, in cents and oldest first. You are null.
+  final Map<Contact?, int> _typedAmounts = {};
+
+  /// How those without a typed amount share the rest. Equally, if empty.
+  final Map<Contact?, double> _restWeights = {};
   List<Category> categories = [];
   List<Account> accounts = [];
   List<Contact> myContacts = [];
@@ -81,9 +94,7 @@ class SmartAddItemController extends ChangeNotifier {
     nameController.text = transaction.name;
     transactionType = transaction.transactionType;
 
-    splitList = Set<Contact>.from(transaction.contacts);
-
-    _rebuildSplitControllers();
+    _readSplits();
   }
 
   void _setupListeners() {
@@ -166,14 +177,12 @@ class SmartAddItemController extends ChangeNotifier {
 
       _ensureValidCategorySelection();
 
-      final loadedContacts =
-          await TransactionController.loadSplits(transaction);
-      splitList = Set<Contact>.from(loadedContacts);
+      await TransactionController.loadSplits(transaction);
+      _readSplits();
 
       if (splitList.isEmpty && transactionType == TransactionType.DEBIT) {
         frequentSplitters = await _contactRepo.listMine();
       }
-      _rebuildSplitControllers();
     } catch (e) {
       print("Error loading external data: $e");
     }
@@ -183,12 +192,250 @@ class SmartAddItemController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _rebuildSplitControllers() {
-    for (final controller in splitAmountControllers) {
+  /// Takes over who the transaction is split with, and how.
+  void _readSplits() {
+    splitList = Set<Contact>.from(transaction.contacts);
+    final byContact = {for (final s in transaction.splits) s.contactId: s};
+    final splits =
+        splitList.map((c) => byContact[c.id]).whereType<Split>().toList();
+
+    splitMode = SplitMode.equal;
+    _typedAmounts.clear();
+    _restWeights.clear();
+    var values = <String>[];
+    if (splits.isNotEmpty && splits.length == splitList.length) {
+      final total = splits.first.totalWeight;
+      final equalShare = transaction.amount / (splits.length + 1);
+      if (total != null &&
+          splits.every((s) => s.weight != null && s.totalWeight == total)) {
+        final weights = splits.map((s) => s.weight!).toList();
+        weights.insert(0, max(0, total - weights.reduce((a, b) => a + b)));
+        if (weights.any((w) => (w - 1).abs() > 0.001)) {
+          splitMode = SplitMode.weight;
+          values = weights.map(_weightText).toList();
+        }
+      } else if (splits.any((s) => (s.amount - equalShare).abs() >= 0.01)) {
+        // Splits are stored in the base currency.
+        final rate = transaction.exchangeRate ?? 1.0;
+        splitMode = SplitMode.amount;
+        final amounts = splits.map((s) => _cents(s.amount / rate)).toList();
+        final yours = _totalCents - amounts.reduce((a, b) => a + b);
+        for (final (i, contact) in splitList.indexed) {
+          // Whoever pays the same as you shared the rest with you.
+          if ((amounts[i] - yours).abs() > 1 || _isSettled(contact)) {
+            _typedAmounts[contact] = amounts[i];
+          }
+        }
+      }
+    }
+    _setSplitValues(values);
+    _showBalancedAmounts();
+  }
+
+  bool _isSettled(Contact contact) => transaction.splits
+      .any((s) => s.contactId == contact.id && s.isSettled == 1);
+
+  static String _weightText(double weight) =>
+      weight.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  static int _cents(double amount) => (amount * 100).round();
+
+  static String _amountText(int cents) =>
+      cents > 0 ? (cents / 100).toStringAsFixed(2) : '';
+
+  int get _totalCents => _cents(castAmountText2Double(amountController.text));
+
+  /// The typed amounts that stay as they are, oldest first. One person always
+  /// has to be left to take the rest, and a lower total can leave too little. The
+  /// oldest amounts then give way.
+  Map<Contact?, int> _fixedAmounts() {
+    var rest = _totalCents;
+    final fixed = <MapEntry<Contact?, int>>[];
+    for (final typed in _typedAmounts.entries.toList().reversed) {
+      if (fixed.length == splitList.length) break;
+      if (typed.value > rest) continue;
+      fixed.add(typed);
+      rest -= typed.value;
+    }
+    return Map.fromEntries(fixed.reversed);
+  }
+
+  /// What each person pays in [SplitMode.amount], in cents. Always adds up to
+  /// the total: whoever has no fixed amount shares what the others leave.
+  List<int> _balancedAmounts() {
+    final people = <Contact?>[null, ...splitList];
+    final fixed = _fixedAmounts();
+    var rest = _totalCents - fixed.values.fold<int>(0, (a, b) => a + b);
+    var weights = {
+      for (final person in people)
+        if (!fixed.containsKey(person)) person: _restWeights[person] ?? 1.0
+    };
+    if (weights.values.every((w) => w == 0)) {
+      weights = weights.map((person, _) => MapEntry(person, 1.0));
+    }
+    var weightLeft = weights.values.fold(0.0, (a, b) => a + b);
+    return people.map((person) {
+      final weight = weights[person];
+      if (weight == null) return fixed[person]!;
+      // Rounded up, so the odd cent goes to whoever comes first.
+      final share = weightLeft > 0
+          ? min(rest, (rest * weight / weightLeft - 1e-6).ceil())
+          : 0;
+      rest -= share;
+      weightLeft -= weight;
+      return share;
+    }).toList();
+  }
+
+  /// Writes the balanced amounts into the fields, except the one at [typingIn].
+  void _showBalancedAmounts({int? typingIn}) {
+    // Without a total there is nothing to divide yet.
+    if (splitMode != SplitMode.amount || _totalCents == 0) return;
+    for (final (i, cents) in _balancedAmounts().indexed) {
+      final text = _amountText(cents);
+      if (i != typingIn && splitValueControllers[i].text != text) {
+        splitValueControllers[i].text = text;
+      }
+    }
+  }
+
+  /// The weight or amount of somebody for whom nothing is typed in yet.
+  String get _newSplitValue => splitMode == SplitMode.weight ? '1' : '';
+
+  /// Replaces the split fields. People beyond the end of [values] start afresh.
+  void _setSplitValues(List<String> values) {
+    for (final controller in splitValueControllers) {
       controller.dispose();
     }
-    splitAmountControllers =
-        List.generate(splitList.length + 1, (_) => TextEditingController());
+    splitValueControllers = List.generate(
+        splitList.length + 1,
+        (i) => TextEditingController(
+            text: i < values.length ? values[i] : _newSplitValue));
+  }
+
+  /// What each person pays, in the currency of the amount field. You come first,
+  /// then [splitList] in order.
+  List<double> get splitShares {
+    final total = castAmountText2Double(amountController.text);
+    final values = splitValueControllers
+        .map((c) => castAmountText2Double(c.text))
+        .toList();
+    switch (splitMode) {
+      case SplitMode.equal:
+        return List.filled(values.length, total / values.length);
+      case SplitMode.weight:
+        final totalWeight = values.reduce((a, b) => a + b);
+        return values
+            .map((w) => totalWeight > 0 ? total * w / totalWeight : 0.0)
+            .toList();
+      case SplitMode.amount:
+        return _balancedAmounts().map((cents) => cents / 100).toList();
+    }
+  }
+
+  void setSplitMode(SplitMode mode) {
+    if (mode == splitMode) return;
+    _typedAmounts.clear();
+    _restWeights.clear();
+    if (mode == SplitMode.amount) {
+      // Amounts start from what everyone pays now.
+      final shares = splitShares;
+      for (var i = 0; i < shares.length; i++) {
+        final person = _personAt(i);
+        if (splitMode == SplitMode.weight) {
+          _restWeights[person] =
+              castAmountText2Double(splitValueControllers[i].text);
+        }
+        // Whoever has paid back should not owe something else.
+        if (person != null && _isSettled(person) && shares[i] > 0) {
+          _typedAmounts[person] = _cents(shares[i]);
+        }
+      }
+    }
+    splitMode = mode;
+    _setSplitValues([]);
+    _showBalancedAmounts();
+    notifyListeners();
+  }
+
+  Contact? _personAt(int index) =>
+      index == 0 ? null : splitList.elementAt(index - 1);
+
+  /// Whether the amount at [index] stays as it is when another one changes.
+  bool isSplitFixed(int index) =>
+      splitMode == SplitMode.amount &&
+      _fixedAmounts().containsKey(_personAt(index));
+
+  /// Lets the amount at [index] follow the others again.
+  void releaseSplit(int index) {
+    _typedAmounts.remove(_personAt(index));
+    _showBalancedAmounts();
+    notifyListeners();
+  }
+
+  /// Takes over what was typed into the split field at [index].
+  void onSplitValueChanged(int index) {
+    if (splitMode == SplitMode.amount) _fixAmount(index);
+    notifyListeners();
+  }
+
+  void _fixAmount(int index) {
+    final person = _personAt(index);
+    final field = splitValueControllers[index];
+    var cents = _cents(castAmountText2Double(field.text));
+    // Removed first, so that it becomes the newest.
+    _typedAmounts.remove(person);
+    if (_totalCents > 0) {
+      final others = _fixedAmounts();
+      if (field.text.isNotEmpty && others.length == splitList.length) {
+        // Everyone else is fixed, but somebody has to take the rest.
+        others.remove(others.keys.first);
+      }
+      _typedAmounts
+        ..clear()
+        ..addAll(others);
+      final left = _totalCents - others.values.fold<int>(0, (a, b) => a + b);
+      if (cents > left) {
+        cents = left;
+        final text = (left / 100).toStringAsFixed(2);
+        field.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length));
+      }
+    }
+    // An emptied field follows the others again.
+    if (field.text.isNotEmpty) _typedAmounts[person] = cents;
+    _showBalancedAmounts(typingIn: index);
+  }
+
+  void _checkSplits() {
+    final shares = splitShares;
+    for (final (i, contact) in splitList.indexed) {
+      if (shares[i + 1] <= 0) {
+        throw Exception("${contact.name} has nothing to pay in the split");
+      }
+    }
+  }
+
+  /// The splits to save, in the base currency.
+  List<Split> _buildSplits(double exchangeRate) {
+    final shares = splitShares;
+    // An equal split is one where everyone weighs the same.
+    final weights = splitMode == SplitMode.equal
+        ? List.filled(shares.length, 1.0)
+        : splitValueControllers
+            .map((c) => castAmountText2Double(c.text))
+            .toList();
+    final hasWeights = splitMode != SplitMode.amount;
+    return [
+      for (final (i, contact) in splitList.indexed)
+        Split()
+          ..contactId = contact.id
+          ..contact = contact
+          ..amount = shares[i + 1] * exchangeRate
+          ..weight = hasWeights ? weights[i + 1] : null
+          ..totalWeight = hasWeights ? weights.reduce((a, b) => a + b) : null
+    ];
   }
 
   void updateCalculatedAmount() {
@@ -199,6 +446,7 @@ class SmartAddItemController extends ChangeNotifier {
     } else {
       convertedAmount = castAmountText2Double(amountController.text);
     }
+    _showBalancedAmounts();
     notifyListeners();
   }
 
@@ -226,7 +474,9 @@ class SmartAddItemController extends ChangeNotifier {
   void setTransactionType(int type) {
     if (type == TransactionType.CREDIT || type == TransactionType.TRANSFER) {
       splitList.clear();
-      _rebuildSplitControllers();
+      _typedAmounts.clear();
+      splitMode = SplitMode.equal;
+      _setSplitValues([]);
     }
     transactionType = type;
     _ensureValidCategorySelection();
@@ -281,15 +531,24 @@ class SmartAddItemController extends ChangeNotifier {
     frequentSplitters.remove(backendContact);
     if (!splitList.contains(backendContact)) {
       splitList.add(backendContact);
-      splitAmountControllers.add(TextEditingController());
+      splitValueControllers.add(TextEditingController(text: _newSplitValue));
+      _showBalancedAmounts();
       notifyListeners();
     }
   }
 
   void syncSplits(List<Contact> contacts) {
     frequentSplitters.clear();
+    final values = {
+      for (final (i, contact) in splitList.indexed)
+        contact: splitValueControllers[i + 1].text
+    };
+    final yours = splitValueControllers.first.text;
     splitList = Set<Contact>.from(contacts);
-    _rebuildSplitControllers();
+    _setSplitValues(
+        [yours, ...splitList.map((c) => values[c] ?? _newSplitValue)]);
+    _typedAmounts.removeWhere((c, _) => c != null && !splitList.contains(c));
+    _showBalancedAmounts();
     notifyListeners();
   }
 
@@ -298,10 +557,13 @@ class SmartAddItemController extends ChangeNotifier {
     // index=0 is reserved for implicit "You" row in UI
     final controllerIndex = index;
     if (controllerIndex > 0 &&
-        controllerIndex < splitAmountControllers.length) {
-      splitAmountControllers[controllerIndex].dispose();
-      splitAmountControllers.removeAt(controllerIndex);
+        controllerIndex < splitValueControllers.length) {
+      splitValueControllers[controllerIndex].dispose();
+      splitValueControllers.removeAt(controllerIndex);
     }
+    _typedAmounts.remove(contact);
+    if (splitList.isEmpty) setSplitMode(SplitMode.equal);
+    _showBalancedAmounts();
     notifyListeners();
   }
 
@@ -332,6 +594,7 @@ class SmartAddItemController extends ChangeNotifier {
         throw Exception("Category and Account has to be specified");
       }
     }
+    _checkSplits();
 
     // Clone or use existing (be careful with mutation if save fails)
     // Here we mutate as per original logic but controller isolates it a bit
@@ -374,6 +637,7 @@ class SmartAddItemController extends ChangeNotifier {
 
     transaction.contacts.clear();
     transaction.contacts.addAll(splitList);
+    transaction.splits = _buildSplits(transaction.exchangeRate!);
 
     return transaction;
   }
@@ -400,7 +664,7 @@ class SmartAddItemController extends ChangeNotifier {
     amountController.dispose();
     exchangeRateController.dispose();
     nameController.dispose();
-    for (var controller in splitAmountControllers) {
+    for (var controller in splitValueControllers) {
       controller.dispose();
     }
     super.dispose();
