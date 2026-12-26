@@ -35,6 +35,12 @@ public class UserService {
     SplitRepository splitRepository;
 
     @Autowired
+    TransactionHistoryRepository transactionHistoryRepository;
+
+    @Autowired
+    JsonStoreRepository jsonStoreRepository;
+
+    @Autowired
     CategoryRepository categoryRepository;
 
     @Autowired
@@ -201,6 +207,12 @@ public class UserService {
         // 11. Delete Categories
         categoryRepository.deleteByUserId(userId);
 
+        // 12. Delete the change history, or the transactions could still be read and restored
+        transactionHistoryRepository.deleteByUserId(userId);
+
+        // 13. Delete stored settings
+        jsonStoreRepository.deleteByUserId(userId);
+
         log.info("Data reset completed for user: {}", userId);
     }
 
@@ -216,6 +228,9 @@ public class UserService {
 
         // 3. Reset Budget Allocations (Actual Spent = 0, Remaining = Allocated)
         budgetCategoryAllocationRepository.resetActualSpentByUserId(userId);
+
+        // 4. Delete the change history, or the transactions could still be read and restored
+        transactionHistoryRepository.deleteByUserId(userId);
 
         log.info("Transactions reset completed for user: {}", userId);
     }

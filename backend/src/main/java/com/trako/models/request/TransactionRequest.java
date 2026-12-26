@@ -25,7 +25,7 @@ public record TransactionRequest(
         String originalCurrency,
         Double originalAmount,
         Double exchangeRate,
-        Long linkedTransactionId,
+        Long linkedTransactionId,  // Ignored: only the backend links the two halves of a transfer
 
         // Transfer-specific field
         Long toAccountId,  // Required when transactionType=TRANSFER

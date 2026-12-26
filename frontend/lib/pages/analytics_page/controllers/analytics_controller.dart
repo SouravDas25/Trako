@@ -117,7 +117,10 @@ class AnalyticsController extends ChangeNotifier {
   Future<void> _loadCategories() async {
     try {
       final repo = sl<CategoryRepository>();
-      _categories = await repo.getAll();
+      final all = await repo.getAll();
+      // Transfers do not count here, so that category would show nothing.
+      _categories =
+          all.where((c) => !Category.isForTransfers(c.name)).toList();
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading categories for analytics: $e');

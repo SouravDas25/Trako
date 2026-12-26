@@ -1,5 +1,6 @@
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ class _SelectBackendContactList
   @override
   void initState() {
     _repo = sl<ContactRepository>();
+    searchController.addListener(searchContact);
     super.initState();
   }
 
@@ -63,9 +65,12 @@ class _SelectBackendContactList
 
   @override
   asyncLoad() async {
-    await refreshContacts();
-    searchController.addListener(searchContact);
-    this.loadCompleteView();
+    try {
+      await refreshContacts();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   Future<void> refreshContacts() async {
@@ -102,6 +107,13 @@ class _SelectBackendContactList
     });
   }
 
+  AppBar _titleBar([List<Widget>? actions]) =>
+      AppBar(title: Text('Select Contacts'), actions: actions);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
   @override
   Widget completeWidget(BuildContext context) {
     ListTile _buildListTile(_CustomContact customContact) {
@@ -121,23 +133,18 @@ class _SelectBackendContactList
       );
     }
 
-    AppBar appBar = AppBar(
-      title: Text('Select Contacts'),
-    );
+    AppBar appBar = _titleBar();
     if (!_isButtonDisabled) {
-      appBar = AppBar(
-        title: Text('Select Contacts'),
-        actions: <Widget>[
-          TextButton(
-            child: Icon(
-              Icons.check,
-              color: Colors.greenAccent,
-              size: 30.0,
-            ),
-            onPressed: _onSubmit,
-          )
-        ],
-      );
+      appBar = _titleBar(<Widget>[
+        TextButton(
+          child: Icon(
+            Icons.check,
+            color: Colors.greenAccent,
+            size: 30.0,
+          ),
+          onPressed: _onSubmit,
+        )
+      ]);
     }
 
     List<Widget> body = [];
@@ -186,6 +193,10 @@ class _SelectBackendContactList
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Text("No Contacts Found");
+    return Scaffold(
+      appBar: _titleBar(),
+      body: LoadErrorView(
+          message: 'Could not load your contacts.', onRetry: retryLoad),
+    );
   }
 }

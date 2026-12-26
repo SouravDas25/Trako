@@ -1,9 +1,12 @@
 import 'package:tracko/Utils/CommonUtil.dart';
+import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/AsynLoadState.dart';
+import 'package:tracko/component/FLushDialog.dart';
 import 'package:tracko/component/LabelWidget.dart';
 import 'package:tracko/component/LoadingDialog.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/controllers/CategoryController.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
@@ -25,8 +28,11 @@ class SplitByContact extends StatefulWidget {
 }
 
 class _SplitByContactState extends AsyncLoadState<SplitByContact> {
-  double dueAmount = 0.0;
   List<Split> splits = [];
+
+  double get dueAmount => splits
+      .where((s) => s.isSettled != 1)
+      .fold(0.0, (value, s) => value + s.amount);
 
   late final SplitRepository _splitRepo;
   late final TransactionRepository _txRepo;
@@ -40,20 +46,20 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
 
   @override
   asyncLoad() async {
-    await loadData();
-    this.loadCompleteView();
+    try {
+      await loadData();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   loadData() async {
     final id = widget.contact.id;
     if (id == null) {
-      dueAmount = 0.0;
       splits = <Split>[];
       return;
     }
-
-    final unsettled = await _splitRepo.getUnsettledByContactId(id);
-    dueAmount = unsettled.fold(0.0, (value, s) => value + s.amount);
 
     splits = await _splitRepo.getByContactId(id);
 
@@ -73,61 +79,54 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
     }
   }
 
-  settleAllSplit(List<Split> splits, int settleTo) async {
-    for (Split split in splits) {
-      if (split.id == null) continue;
-      try {
-        if (settleTo == 1) {
+  /// Settles everything, or takes that back. Stops at the first failure and
+  /// then shows how far it got.
+  Future<void> settleAll(bool settle) async {
+    Object? error;
+    LoadingDialog.show(context);
+    try {
+      for (final split in splits) {
+        if (split.id == null) continue;
+        if (settle) {
           await _splitRepo.settle(split.id!);
         } else {
           await _splitRepo.unsettle(split.id!);
         }
-      } catch (e) {
-        split.isSettled = settleTo;
-        if (split.isSettled == 1) split.settledAt = DateTime.now();
-        await _splitRepo.update(split.id!, split);
+        split.isSettled = settle ? 1 : 0;
       }
+    } catch (e) {
+      error = e;
     }
-    if (this.mounted) {
+    try {
       await loadData();
-      setState(() {});
+    } catch (_) {
+      // The splits already say what is known to be settled.
+    }
+    if (!mounted) return;
+    LoadingDialog.hide(context);
+    setState(() {});
+    if (error != null) {
+      await FlushDialog.flash(context, "Error", ErrorUtil.message(error));
     }
   }
 
-  menuDropDownClick(item) async {
-    switch (item) {
-      case "settle-all":
-        {
-          LoadingDialog.show(context);
-          await settleAllSplit(this.splits, 1);
-          await loadData();
-          await LoadingDialog.hide(context);
-          this.setState(() {});
-        }
-        break;
-      case "unsettle-all":
-        {
-          LoadingDialog.show(context);
-          await settleAllSplit(this.splits, 0);
-          await loadData();
-          await LoadingDialog.hide(context);
-          this.setState(() {});
-        }
-        break;
-    }
-  }
+  AppBar _titleBar([List<Widget>? actions]) => AppBar(
+      centerTitle: true, title: Text(widget.contact.name), actions: actions);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
 
   @override
   Widget completeWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        actions: <Widget>[
-          PopupMenuButton<String>(
+      appBar: _titleBar(
+        <Widget>[
+          PopupMenuButton<bool>(
             icon: Icon(Icons.more_vert),
             itemBuilder: (context) {
               return [
-                PopupMenuItem<String>(
+                PopupMenuItem<bool>(
                   child: AbsorbPointer(
                     child: TextButton.icon(
                         onPressed: () {},
@@ -137,9 +136,9 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                         ),
                         label: Text("Settle All")),
                   ),
-                  value: "settle-all",
+                  value: true,
                 ),
-                PopupMenuItem<String>(
+                PopupMenuItem<bool>(
                   child: AbsorbPointer(
                     child: TextButton.icon(
                         onPressed: () {},
@@ -149,14 +148,13 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                         ),
                         label: Text("Unsettle All")),
                   ),
-                  value: "unsettle-all",
+                  value: false,
                 ),
               ];
             },
-            onSelected: menuDropDownClick,
+            onSelected: settleAll,
           )
         ],
-        title: Text(widget.contact.name),
       ),
       body: SingleChildScrollView(
         child: Column(
@@ -172,13 +170,7 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                         backgroundColor: Colors.green,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () async {
-                        LoadingDialog.show(context);
-                        await settleAllSplit(this.splits, 1);
-                        await loadData();
-                        await LoadingDialog.hide(context);
-                        setState(() {});
-                      },
+                      onPressed: () => settleAll(true),
                       child: const Text('Settle'),
                     ),
                   ),
@@ -189,13 +181,7 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                         backgroundColor: Colors.red,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () async {
-                        LoadingDialog.show(context);
-                        await settleAllSplit(this.splits, 0);
-                        await loadData();
-                        await LoadingDialog.hide(context);
-                        setState(() {});
-                      },
+                      onPressed: () => settleAll(false),
                       child: const Text('Unsettle'),
                     ),
                   ),
@@ -379,33 +365,10 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Theme.of(context).disabledColor.withOpacity(0.05),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.receipt_long_rounded,
-              size: 48,
-              color: Theme.of(context).disabledColor.withOpacity(0.5),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            "No Split Data Found",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).hintColor,
-            ),
-          ),
-        ],
-      ),
+    return Scaffold(
+      appBar: _titleBar(),
+      body: LoadErrorView(
+          message: 'Could not load the splits.', onRetry: retryLoad),
     );
   }
 }

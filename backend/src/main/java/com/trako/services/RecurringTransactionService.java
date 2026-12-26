@@ -3,6 +3,7 @@ package com.trako.services;
 import com.trako.enums.Frequency;
 import com.trako.entities.RecurringTransaction;
 import com.trako.exceptions.AuthorizationException;
+import com.trako.exceptions.BadRequestException;
 import com.trako.enums.TransactionType;
 import com.trako.models.request.TransactionRequest;
 import com.trako.repositories.RecurringTransactionRepository;
@@ -58,6 +59,12 @@ public class RecurringTransactionService {
 
     @Transactional
     public RecurringTransaction create(String userId, RecurringTransaction recurringTransaction) {
+        if (!isCategoryGiven(recurringTransaction)) {
+            if (recurringTransaction.getTransactionType() != TransactionType.TRANSFER) {
+                throw new BadRequestException("categoryId: must be greater than 0");
+            }
+            recurringTransaction.setCategoryId(transferService.getOrCreateTransferCategory(userId));
+        }
         validationService.validateAccountOwnership(userId, recurringTransaction.getAccountId());
         validationService.validateCategoryOwnership(userId, recurringTransaction.getCategoryId());
         validationService.validateAccountOwnership(userId, recurringTransaction.getToAccountId());
@@ -88,6 +95,11 @@ public class RecurringTransactionService {
 
         if (!existing.getUserId().equals(userId)) {
             throw new AuthorizationException("User does not own this recurring transaction: " + id);
+        }
+
+        TransactionType type = updates.getTransactionType() != null ? updates.getTransactionType() : existing.getTransactionType();
+        if (updates.getCategoryId() != null && !isCategoryGiven(updates) && type == TransactionType.TRANSFER) {
+            updates.setCategoryId(transferService.getOrCreateTransferCategory(userId));
         }
 
         if (updates.getAccountId() != null) {
@@ -194,6 +206,13 @@ public class RecurringTransactionService {
         }
 
         recurringTransactionRepository.save(rt);
+    }
+
+    /**
+     * The app sends 0 for a transfer, because the user does not choose a category for it.
+     */
+    private boolean isCategoryGiven(RecurringTransaction recurringTransaction) {
+        return recurringTransaction.getCategoryId() != null && recurringTransaction.getCategoryId() > 0;
     }
 
     private void createTransactionEntry(RecurringTransaction rt) {

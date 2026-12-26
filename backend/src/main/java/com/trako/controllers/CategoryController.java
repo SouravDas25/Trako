@@ -5,6 +5,7 @@ import com.trako.enums.CategoryType;
 import com.trako.models.request.CategorySaveRequest;
 import com.trako.services.CategoryService;
 import com.trako.services.UserService;
+import com.trako.services.transactions.TransferService;
 import com.trako.util.Response;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -81,13 +82,17 @@ public class CategoryController {
             return Response.notFound("Category not found");
         }
 
-        category.setName(request.getName());
-        if (request.getCategoryType() != null) {
-            category.setCategoryType(request.getCategoryType());
-        }
         String currentUserId = userService.loggedInUser().getId();
         if (!currentUserId.equals(category.getUserId())) {
             return Response.unauthorized();
+        }
+        if (TransferService.CATEGORY_NAME.equals(category.getName())
+                && !TransferService.CATEGORY_NAME.equals(request.getName().trim())) {
+            return Response.badRequest("The category for transfers cannot be renamed");
+        }
+        category.setName(request.getName());
+        if (request.getCategoryType() != null) {
+            category.setCategoryType(request.getCategoryType());
         }
         Category updated = categoryService.save(category);
         return Response.ok(updated, "Category updated successfully");
@@ -104,6 +109,9 @@ public class CategoryController {
         }
         if (!currentUserId.equals(category.getUserId())) {
             return Response.unauthorized();
+        }
+        if (TransferService.CATEGORY_NAME.equals(category.getName())) {
+            return Response.badRequest("The category for transfers cannot be deleted");
         }
         categoryService.delete(id);
         return Response.ok("Category deleted successfully");

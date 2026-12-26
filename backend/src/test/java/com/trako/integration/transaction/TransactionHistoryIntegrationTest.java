@@ -228,7 +228,7 @@ public class TransactionHistoryIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isOk());
 
         TransactionHistory entry = historyRepository
-                .findByUserIdAndOperationOrderByChangedAtDesc(testUser.getId(), "DELETE").get(0);
+                .findByUserIdAndTransactionIdAndOperationOrderByChangedAtDesc(testUser.getId(), id, "DELETE").get(0);
         String oldSnapshot = entry.getSnapshot()
                 .replace(",\"weight\":null", "")
                 .replace(",\"totalWeight\":null", "");

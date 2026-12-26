@@ -1,72 +1,38 @@
 package com.trako.integration.split;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trako.entities.TransactionHistory;
+import com.trako.integration.HttpIntegrationTestBase;
 import com.trako.repositories.TransactionHistoryRepository;
-import com.trako.repositories.UsersRepository;
 import liquibase.Scope;
 import liquibase.changelog.FastCheckService;
 import liquibase.integration.spring.SpringLiquibase;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * End-to-end tests of splits: a real server on a random port, called over HTTP like the app does.
- * <p>
- * Unlike in a test that runs in one transaction, every request here has a Hibernate session of its
- * own, so this also covers what lazy loading does to a response. Nothing rolls back, so each test
- * deletes the users it created.
+ * End-to-end tests of splits.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-public class SplitHttpIntegrationTest {
+public class SplitHttpIntegrationTest extends HttpIntegrationTestBase {
 
-    private static final String PASSWORD = "password";
-    /**
-     * Seeded by GlobalStartupSeeder in the dev and test profiles.
-     */
-    private static final String ADMIN_EMAIL = "admin@mail.com";
     /**
      * The key in {@link #splitsByContact()} of a split without a contact.
      */
     private static final long NO_CONTACT = 0;
-
-    @Autowired
-    private TestRestTemplate http;
-
-    @Autowired
-    private ObjectMapper json;
-
-    /**
-     * For cleaning up only: there is no endpoint that deletes a user.
-     */
-    @Autowired
-    private UsersRepository usersRepository;
 
     /**
      * For making an entry look like one from an older version.
@@ -83,9 +49,6 @@ public class SplitHttpIntegrationTest {
     @Autowired
     private JdbcTemplate database;
 
-    private final List<Person> people = new ArrayList<>();
-
-    private Person me;
     private long accountId;
     private long categoryId;
     private long asha;
@@ -95,28 +58,13 @@ public class SplitHttpIntegrationTest {
      */
     private long dinner;
 
-    private record Person(String id, String token) {
-    }
-
-    private record Reply(int status, JsonNode result) {
-    }
-
     @BeforeEach
     void createExpense() throws Exception {
-        me = createPerson();
         accountId = create("/api/accounts", Map.of("name", "Cash", "currency", "INR"));
         categoryId = create("/api/categories", Map.of("name", "Food " + UUID.randomUUID(), "categoryType", "EXPENSE"));
         asha = create("/api/contacts", Map.of("name", "Asha", "phoneNo", "9000000001"));
         bina = create("/api/contacts", Map.of("name", "Bina", "phoneNo", "9000000002"));
         dinner = create("/api/transactions", expense("Dinner", 1200));
-    }
-
-    @AfterEach
-    void deleteCreatedPeople() throws Exception {
-        for (Person person : people) {
-            assertThat(call(HttpMethod.DELETE, "/api/user/data", person, null).status()).isEqualTo(200);
-            usersRepository.deleteById(person.id());
-        }
     }
 
     // ---------------------------------------------------------------- reading
@@ -694,28 +642,6 @@ public class SplitHttpIntegrationTest {
 
     // ---------------------------------------------------------------- helpers
 
-    private Person createPerson() throws Exception {
-        String email = "split_" + UUID.randomUUID() + "@example.com";
-        Person admin = new Person(null, logIn(ADMIN_EMAIL));
-        Reply created = call(HttpMethod.POST, "/api/user/create", admin, Map.of(
-                "name", "Split Test User",
-                "phoneNo", String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L)),
-                "email", email,
-                "password", PASSWORD,
-                "isShadow", 0));
-        assertThat(created.status()).isEqualTo(200);
-        Person person = new Person(created.result().asText(), logIn(email));
-        people.add(person);
-        return person;
-    }
-
-    private String logIn(String email) throws Exception {
-        ResponseEntity<String> reply = http.postForEntity(
-                "/api/login", Map.of("username", email, "password", PASSWORD), String.class);
-        assertThat(reply.getStatusCode().value()).isEqualTo(200);
-        return json.readTree(reply.getBody()).path("token").asText();
-    }
-
     private Map<String, Object> expense(String name, double amount) {
         return Map.of(
                 "transactionType", 1,
@@ -826,34 +752,6 @@ public class SplitHttpIntegrationTest {
     private void revert(long historyId) throws Exception {
         assertThat(call(HttpMethod.POST, "/api/transactions/history/" + historyId + "/revert", me, null).status())
                 .isEqualTo(200);
-    }
-
-    private long create(String path, Object body) throws Exception {
-        Reply reply = call(HttpMethod.POST, path, me, body);
-        assertThat(reply.status()).as(path).isEqualTo(200);
-        return reply.result().path("id").asLong();
-    }
-
-    private JsonNode get(String path) throws Exception {
-        Reply reply = call(HttpMethod.GET, path, me, null);
-        assertThat(reply.status()).as(path).isEqualTo(200);
-        return reply.result();
-    }
-
-    /**
-     * @param person who is logged in, or null to send no Authorization header
-     */
-    private Reply call(HttpMethod method, String path, Person person, Object body) throws Exception {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        if (person != null) {
-            headers.setBearerAuth(person.token());
-        }
-        ResponseEntity<String> response = http.exchange(path, method, new HttpEntity<>(body, headers), String.class);
-        String text = response.getBody();
-        // Not every refusal has a JSON body.
-        JsonNode result = text != null && text.startsWith("{") ? json.readTree(text).path("result") : json.nullNode();
-        return new Reply(response.getStatusCode().value(), result);
     }
 
     private static void assertSplit(JsonNode split, long id, double amount, Double weight, Double totalWeight) {

@@ -8,12 +8,16 @@ import com.trako.dtos.TransactionFieldChangeDTO;
 import com.trako.dtos.TransactionHistoryDTO;
 import com.trako.dtos.TransactionHistoryPageDTO;
 import com.trako.dtos.TransactionSnapshot;
+import com.trako.entities.Account;
+import com.trako.entities.Category;
 import com.trako.entities.Split;
 import com.trako.entities.Transaction;
 import com.trako.entities.TransactionHistory;
 import com.trako.enums.HistoryOperation;
 import com.trako.enums.TransactionDbType;
 import com.trako.exceptions.NotFoundException;
+import com.trako.repositories.AccountRepository;
+import com.trako.repositories.CategoryRepository;
 import com.trako.repositories.ContactRepository;
 import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionHistoryRepository;
@@ -25,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +39,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -59,6 +65,12 @@ public class TransactionHistoryService {
 
     @Autowired
     private ContactRepository contactRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private CategoryRepository categoryRepository;
 
     @Autowired
     private TransactionValidationService validationService;
@@ -132,22 +144,21 @@ public class TransactionHistoryService {
                 : historyRepository.findByUserIdAndTransactionIdAndOperationOrderByChangedAtDesc(userId, transactionId, operation);
 
         // Parse each entry's primary snapshot once, and capture the live state (null if since deleted).
-        List<TransactionSnapshot> primaries = new ArrayList<>(entries.size());
+        List<Version> versions = new ArrayList<>(entries.size());
         for (TransactionHistory e : entries) {
-            primaries.add(primarySnapshot(e));
+            versions.add(versionBefore(e));
         }
-        TransactionSnapshot live = transactionRepository.findById(transactionId)
-                .map(this::toSnapshot).orElse(null);
+        Version live = transactionRepository.findById(transactionId).map(this::liveVersion).orElse(null);
 
         List<TransactionHistoryDTO> result = new ArrayList<>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
             TransactionHistory entry = entries.get(i);
             List<TransactionFieldChangeDTO> changes = null;
             if (HistoryOperation.UPDATE.name().equals(entry.getOperation())) {
-                TransactionSnapshot before = primaries.get(i);
-                TransactionSnapshot after = afterImage(i, entries, primaries, live);
+                Version before = versions.get(i);
+                Version after = afterImage(i, entries, versions, live);
                 if (before != null && after != null) {
-                    changes = diff(before, after);
+                    changes = diff(userId, before, after);
                 }
             }
             result.add(toDTO(entry, changes));
@@ -161,26 +172,58 @@ public class TransactionHistoryService {
      * the next (newer) UPDATE/DELETE. Returns null when it can't be determined unambiguously (e.g. a
      * REVERT happened next), so the diff is simply omitted rather than shown wrong.
      */
-    private TransactionSnapshot afterImage(int index, List<TransactionHistory> entries,
-                                           List<TransactionSnapshot> primaries, TransactionSnapshot live) {
+    private Version afterImage(int index, List<TransactionHistory> entries, List<Version> versions, Version live) {
         if (index == 0) {
             return live;
         }
         TransactionHistory newer = entries.get(index - 1);
         String op = newer.getOperation();
         if (HistoryOperation.UPDATE.name().equals(op) || HistoryOperation.DELETE.name().equals(op)) {
-            return primaries.get(index - 1);
+            return versions.get(index - 1);
         }
         return null;
     }
 
+    /**
+     * A transaction at one point in time.
+     *
+     * @param linked the other half if it was a transfer, or null
+     */
+    private record Version(TransactionSnapshot own, TransactionSnapshot linked) {
+    }
+
+    private Version versionBefore(TransactionHistory entry) {
+        TransactionSnapshot own = primarySnapshot(entry);
+        if (own == null) {
+            return null;
+        }
+        TransactionSnapshot linked = parseSnapshots(entry.getSnapshot()).stream()
+                .filter(s -> s.id().equals(own.linkedTransactionId()))
+                .findFirst()
+                .orElse(null);
+        return new Version(own, linked);
+    }
+
+    private Version liveVersion(Transaction t) {
+        TransactionSnapshot linked = t.getLinkedTransactionId() == null ? null
+                : transactionRepository.findById(t.getLinkedTransactionId()).map(this::toSnapshot).orElse(null);
+        return new Version(toSnapshot(t), linked);
+    }
+
     /** The fields that differ between two versions of a transaction, formatted for display. */
-    private List<TransactionFieldChangeDTO> diff(TransactionSnapshot before, TransactionSnapshot after) {
+    private List<TransactionFieldChangeDTO> diff(String userId, Version versionBefore, Version versionAfter) {
+        TransactionSnapshot before = versionBefore.own();
+        TransactionSnapshot after = versionAfter.own();
         List<TransactionFieldChangeDTO> changes = new ArrayList<>();
         addChange(changes, "Type", typeLabel(before.transactionType()), typeLabel(after.transactionType()));
         addChange(changes, "Name", before.name(), after.name());
         addChange(changes, "Amount", formatAmount(before.originalAmount()), formatAmount(after.originalAmount()));
         addChange(changes, "Currency", before.originalCurrency(), after.originalCurrency());
+        addChange(changes, "Account", before.accountId(), after.accountId(), id -> accountName(userId, id));
+        boolean isIncoming = Objects.equals(after.transactionType(), TransactionDbType.CREDIT.getValue());
+        addChange(changes, isIncoming ? "From account" : "To account",
+                accountId(versionBefore.linked()), accountId(versionAfter.linked()), id -> accountName(userId, id));
+        addChange(changes, "Category", ownCategoryId(before), ownCategoryId(after), id -> categoryName(userId, id));
         addChange(changes, "Date", formatDate(before.date()), formatDate(after.date()));
         addChange(changes, "Comments", before.comments(), after.comments());
         addChange(changes, "Countable", countableLabel(before.isCountable()), countableLabel(after.isCountable()));
@@ -191,6 +234,38 @@ public class TransactionHistoryService {
         if (!Objects.equals(before, after)) {
             changes.add(new TransactionFieldChangeDTO(field, before, after));
         }
+    }
+
+    /** Compares the ids, because two accounts that are gone have the same label. */
+    private void addChange(List<TransactionFieldChangeDTO> changes, String field, Long before, Long after,
+                           Function<Long, String> name) {
+        if (!Objects.equals(before, after)) {
+            changes.add(new TransactionFieldChangeDTO(field,
+                    before == null ? null : name.apply(before), after == null ? null : name.apply(after)));
+        }
+    }
+
+    private Long accountId(TransactionSnapshot snapshot) {
+        return snapshot == null ? null : snapshot.accountId();
+    }
+
+    /** The category that the user chose. Transfers have an internal one. */
+    private Long ownCategoryId(TransactionSnapshot snapshot) {
+        return snapshot.linkedTransactionId() == null ? snapshot.categoryId() : null;
+    }
+
+    private String accountName(String userId, Long id) {
+        return accountRepository.findById(id)
+                .filter(account -> userId.equals(account.getUserId()))
+                .map(Account::getName)
+                .orElse("Deleted account");
+    }
+
+    private String categoryName(String userId, Long id) {
+        return categoryRepository.findById(id)
+                .filter(category -> userId.equals(category.getUserId()))
+                .map(Category::getName)
+                .orElse("Deleted category");
     }
 
     private String typeLabel(Integer value) {
@@ -232,18 +307,24 @@ public class TransactionHistoryService {
      * A page of the full change history across all of the user's transactions (most recent first),
      * optionally filtered to a single {@code operation} (e.g. {@code DELETE} for the recycle bin).
      * {@code operation} must already be a valid, canonical {@link com.trako.enums.HistoryOperation}
-     * name or {@code null} for all operations.
+     * name or {@code null} for all operations. For {@code DELETE}, transactions that have been
+     * restored are left out.
      */
     public TransactionHistoryPageDTO listAll(String userId, String operation, Pageable pageable) {
-        Page<TransactionHistory> page = (operation == null)
-                ? historyRepository.findByUserId(userId, pageable)
-                : historyRepository.findByUserIdAndOperation(userId, operation, pageable);
+        Page<TransactionHistory> page;
+        if (operation == null) {
+            page = historyRepository.findByUserId(userId, pageable);
+        } else if (HistoryOperation.DELETE.name().equals(operation)) {
+            page = historyRepository.findDeleted(userId, pageable);
+        } else {
+            page = historyRepository.findByUserIdAndOperation(userId, operation, pageable);
+        }
         return TransactionHistoryPageDTO.from(page.map(this::toDTO));
     }
 
     /** The recycle-bin view: every deleted transaction for the user (most recent first). */
     public List<TransactionHistoryDTO> listDeleted(String userId) {
-        return historyRepository.findByUserIdAndOperationOrderByChangedAtDesc(userId, HistoryOperation.DELETE.name())
+        return historyRepository.findDeleted(userId, Pageable.unpaged(Sort.by(Sort.Direction.DESC, "changedAt", "id")))
                 .stream().map(this::toDTO).collect(Collectors.toList());
     }
 

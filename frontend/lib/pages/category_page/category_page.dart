@@ -39,7 +39,8 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   }
 
   initData() async {
-    categories = await CategoryController.getAllCategories();
+    final all = await CategoryController.getAllCategories();
+    categories = all.where((c) => !Category.isForTransfers(c.name)).toList();
   }
 
   Future<void> refresh() async {

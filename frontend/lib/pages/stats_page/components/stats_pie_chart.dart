@@ -180,7 +180,7 @@ class _StatsPieChartState extends State<StatsPieChart> {
       return PieChartSectionData(
         color: entry.color,
         value: entry.percentage,
-        title: '${entry.percentage.toInt()}%',
+        title: '${entry.percentage.round()}%',
         radius: radius,
         titleStyle: TextStyle(
           fontSize: fontSize,
