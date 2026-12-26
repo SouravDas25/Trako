@@ -475,17 +475,18 @@ class SmartAddItemController extends ChangeNotifier {
   }
 
   List<Category> get filteredCategories {
+    final usable = categories.where((c) => !Category.isForTransfers(c.name));
     if (transactionType == TransactionType.CREDIT) {
-      return categories
+      return usable
           .where((c) => (c.categoryType).toUpperCase() == 'INCOME')
           .toList();
     }
     if (transactionType == TransactionType.DEBIT) {
-      return categories
+      return usable
           .where((c) => (c.categoryType).toUpperCase() == 'EXPENSE')
           .toList();
     }
-    return categories;
+    return usable.toList();
   }
 
   void _ensureValidCategorySelection() {

@@ -4,6 +4,7 @@ import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/LabelWidget.dart';
 import 'package:tracko/component/LoadingDialog.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/controllers/CategoryController.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
@@ -40,8 +41,12 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
 
   @override
   asyncLoad() async {
-    await loadData();
-    this.loadCompleteView();
+    try {
+      await loadData();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   loadData() async {
@@ -379,33 +384,13 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Theme.of(context).disabledColor.withOpacity(0.05),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.receipt_long_rounded,
-              size: 48,
-              color: Theme.of(context).disabledColor.withOpacity(0.5),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            "No Split Data Found",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).hintColor,
-            ),
-          ),
-        ],
+    return Scaffold(
+      appBar: AppBar(
+        centerTitle: true,
+        title: Text(widget.contact.name),
       ),
+      body: LoadErrorView(
+          message: 'Could not load the splits.', onRetry: retryLoad),
     );
   }
 }
