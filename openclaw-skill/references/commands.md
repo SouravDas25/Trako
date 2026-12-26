@@ -224,7 +224,7 @@ trako stats category-summary --category-id <ID> --range <RANGE> --type <TYPE> --
 
 ```bash
 trako transaction csv-template    # Print expected CSV format
-trako transaction import-csv <FILE> --account-id <ID> --raw
+trako transaction import-csv --file <FILE> [--currency <CODE>]
 ```
 
 ---

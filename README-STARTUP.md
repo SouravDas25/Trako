@@ -1,121 +1,75 @@
-# Trako Startup Scripts
+# Startup Guide
 
-This repo includes multiple ways to start/stop the backend and Flutter UI.
+How to run the Trako server and app from the source code.
 
-## Recommended (Taskfile)
+## What you need
 
-If you have `task` installed, this is the simplest way to run Trako.
+- Java 17 or newer and Maven 3.8 or newer, for the backend
+- Flutter 3.0 or newer, for the app
+- [Task](https://taskfile.dev) if you want the short commands below
 
-### Common commands
+You do not need a database for development. The backend creates an H2 database in a file, `backend/tracko-dev-db.mv.db`, at the first start.
 
-```powershell
-task start
-task stop
-task clean
-task test
-task install
+## With Task
+
+Run these in the root folder of the repository:
+
+```bash
+task install         # Get the dependencies, once
+task start           # Start the backend and the app in Chrome
+task start:backend   # Backend only
+task start:flutter   # App only, in Chrome
+task stop            # Stop both
+task test            # Run all tests
+task clean           # Delete the build output
 ```
 
-### Notes
+On Windows, `task stop` ends whatever uses port 8080.
 
-- `task start` runs the backend + Flutter UI.
-- `task backend` starts the Spring Boot backend only.
-- `task flutter` starts the Flutter UI only.
-- `task stop` stops the backend (port `8080`) and any running Flutter process.
+## By hand
 
-## Available Scripts
+In one terminal, the backend:
 
-### 1. Batch Script (Windows) - `start-tracko.bat`
-**Recommended for most users**
-
-Double-click the file or run from command prompt:
-```cmd
-start-tracko.bat
+```bash
+cd backend
+mvn spring-boot:run -P dev
 ```
 
-**What it does:**
-- Opens a new window for the Spring Boot backend
-- Waits 30 seconds for backend to initialize
-- Opens a new window for the Flutter UI
-- Both services run in separate windows
+In another one, the app:
 
-### 2. PowerShell Script - `start-tracko.ps1`
-**Advanced option with better error handling**
-
-Right-click and select "Run with PowerShell" or run from PowerShell:
-```powershell
-.\start-tracko.ps1
-```
-
-**What it does:**
-- Validates paths exist
-- Starts backend in new PowerShell window
-- Checks if backend is responding
-- Starts Flutter UI in new PowerShell window
-- Color-coded output for better visibility
-
-**Note:** You may need to enable script execution:
-```powershell
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-```
-
-## Manual Startup (Alternative)
-
-If you prefer to start services manually:
-
-### Terminal 1 - Backend
-```cmd
-cd C:\Users\soura\Documents\Personal\Tracko\backend
-mvn spring-boot:run
-```
-
-### Terminal 2 - Flutter UI
-```cmd
-cd C:\Users\soura\Documents\Personal\Tracko\frontend
+```bash
+cd frontend
+flutter pub get
 flutter run
 ```
 
-## Troubleshooting
+## Addresses
 
-### Backend takes longer to start
-- Edit the script and increase the wait time from 30 to 60 seconds
-- In batch file: change `timeout /t 30` to `timeout /t 60`
-- In PowerShell: change `Start-Sleep -Seconds 30` to `Start-Sleep -Seconds 60`
+| What | Address |
+|------|---------|
+| API | http://localhost:8080 |
+| API description (Swagger) | http://localhost:8080/swagger-ui.html |
+| Database console, development only | http://localhost:8080/h2-console |
 
-### Flutter doesn't find backend
-- Make sure backend is fully started (check backend window for "Started Application")
-- Backend should be accessible at `http://localhost:8080`
-- For Android emulator, the app uses `http://10.0.2.2:8080`
+An Android emulator reaches the backend at `http://10.0.2.2:8080`.
 
-### Ports already in use
-- Backend uses port 8080
-- Check if another service is using this port
-- Stop the conflicting service or change backend port in `application.properties`
+## With Docker
 
-## Service URLs
+`docker-compose.yml` starts PostgreSQL and Trako, with the backend and the web app behind port 80. Set these variables in your terminal or in a file named `.env` first:
 
-- **Backend API:** http://localhost:8080
-- **Backend Swagger (if enabled):** http://localhost:8080/swagger-ui.html
-- **Flutter App:** Runs on connected device/emulator
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `JWT_SECRET` | none | Signs the logins. Use a long random text, and keep it secret |
+| `DB_PASSWORD` | `tracko` | Password of the database. Change it |
+| `DB_NAME`, `DB_USER` | `tracko_db`, `tracko` | Name and user of the database |
 
-## Stopping Services
+```bash
+docker compose up --build
+```
 
-To stop the services:
-1. Close the backend window (or press Ctrl+C)
-2. Close the Flutter window (or press 'q' in the Flutter console)
+For a login through your own auth server, see [External login](docs/external-auth.md).
 
-## First Time Setup
+## If something does not work
 
-Before running these scripts for the first time:
-
-1. **Backend:** Ensure Maven is installed and configured
-2. **Flutter:** Ensure Flutter SDK is installed and in PATH
-3. **Database:** Backend will auto-create H2 database on first run
-4. **Dependencies:** Run `mvn clean install` in backend folder once
-
-## Need Help?
-
-Check the docs:
-
-- `backend/docs/MIGRATION_COMPLETE.md`
-- `backend/docs/MIGRATION_SUMMARY.md`
+- **The app does not find the backend:** wait until the backend has printed `Started`, and open http://localhost:8080/api/health.
+- **Port 8080 is in use:** stop the other program, or start the backend on another port with `mvn spring-boot:run -P dev -Dspring-boot.run.arguments=--server.port=8090`. The app then needs that address, too.

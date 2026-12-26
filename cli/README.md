@@ -6,7 +6,7 @@ Command-line interface for Trako expense management, built with [Typer](https://
 
 ### Download Binary (no Python needed)
 
-Grab the latest binary for your OS from [GitHub Releases](https://github.com/SouravDas25/Tracko/releases/latest).
+Grab the latest binary for your OS from [GitHub Releases](https://github.com/SouravDas25/Trako/releases/latest).
 
 **Windows:**
 ```powershell
@@ -21,7 +21,7 @@ trako --help
 
 **Linux:**
 ```bash
-curl -L https://github.com/SouravDas25/Tracko/releases/latest/download/trako-linux-x86_64 -o trako
+curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-linux-x86_64 -o trako
 chmod +x trako
 sudo mv trako /usr/local/bin/
 trako --help
@@ -31,7 +31,7 @@ trako --help
 ```bash
 # Apple Silicon (M1/M2/M3): use trako-macos-arm64
 # Intel: use trako-macos-x86_64
-curl -L https://github.com/SouravDas25/Tracko/releases/latest/download/trako-macos-arm64 -o trako
+curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-macos-arm64 -o trako
 chmod +x trako
 sudo mv trako /usr/local/bin/
 trako --help
@@ -52,8 +52,8 @@ trako --help
 ```bash
 trako auth login                          # Login
 trako account list                        # List accounts
-trako transaction add --amount 50 \
-  --type expense --name "Lunch"           # Add expense
+trako transaction add-expense --name "Lunch" --amount 50 --currency INR \
+  --account-name Cash --category-name FOOD
 trako budget view                         # View budget
 trako db seed                             # Seed sample data
 ```
@@ -66,7 +66,7 @@ All commands follow the pattern: `trako <group> <command> [options]`
 |-------|-------------|--------------|
 | `auth` | Authentication | `login`, `logout` |
 | `account` | Bank accounts & balances | `list`, `add`, `balances`, `summary`, `transactions` |
-| `transaction` | Expenses, income & transfers | `add`, `list`, `search`, `transfer`, `import-csv`, `summary` |
+| `transaction` | Expenses, income & transfers | `add-expense`, `add-income`, `add-transfer`, `list`, `search`, `import-csv`, `summary` |
 | `budget` | Zero-based budgeting | `view`, `current`, `allocate`, `available` |
 | `category` | Expense/income categories | `list`, `add`, `update`, `delete` |
 | `contact` | People for splits | `list`, `add`, `update`, `delete` |
@@ -89,8 +89,8 @@ Use `trako <group> --help` for full details on any group.
 
 ```bash
 trako budget view                         # Check budget
-trako transaction add --amount 50 \
-  --type expense --name "Coffee"          # Log expense
+trako transaction add-expense --name "Coffee" --amount 50 --currency INR \
+  --account-name Cash --category-name FOOD
 trako account balances                    # Check balances
 trako transaction list                    # Review transactions
 ```
@@ -99,16 +99,16 @@ trako transaction list                    # Review transactions
 
 ```bash
 trako budget view --month 3 --year 2026
-trako stats summary --range MONTH --type EXPENSE
-trako stats category-summary --category-id 1 --range MONTH --type EXPENSE
+trako stats summary --range monthly --type DEBIT
+trako stats category-summary --category-id 1 --range monthly --type DEBIT
 ```
 
 ### Transfers & Splits
 
 ```bash
-trako transaction transfer \
+trako transaction add-transfer \
   --from-account-id 1 --to-account-id 2 \
-  --amount 100 --name "Savings transfer"
+  --amount 100 --currency INR --name "Savings transfer"
 
 trako split create \
   --transaction-id 1 --contact-id 1 --amount 50
@@ -120,8 +120,7 @@ trako split settle 1                      # Mark as settled
 
 ```bash
 trako transaction csv-template            # Print expected format
-trako transaction import-csv \
-  --file data.csv --account-id 1          # Import with progress bar
+trako transaction import-csv --file data.csv
 ```
 
 ### Setup New Environment
@@ -136,7 +135,7 @@ trako account list                        # Verify
 ## Global Options
 
 - `--raw` on any command for JSON output: `trako account list --raw`
-- `--help` on any command for usage details: `trako transaction add --help`
+- `--help` on any command for usage details: `trako transaction add-expense --help`
 
 ## Configuration
 
@@ -147,7 +146,7 @@ Profiles are stored in `~/.tracko-cli.json`:
   "active_profile": "default",
   "profiles": {
     "default": { "base_url": "http://localhost:8080" },
-    "production": { "base_url": "https://api.tracko.com" }
+    "production": { "base_url": "https://trako.example.com" }
   }
 }
 ```
@@ -169,7 +168,7 @@ trako update apply                        # Download & install the latest releas
 ```
 
 `trako update apply` fetches the matching binary for your OS/architecture from
-[GitHub Releases](https://github.com/SouravDas25/Tracko/releases/latest) and
+[GitHub Releases](https://github.com/SouravDas25/Trako/releases/latest) and
 replaces the running executable. It only works for the packaged binary — for a
 source or `pip` install, update via `pip` instead.
 

@@ -1,7 +1,7 @@
-# Tracko — Project Overview
+# Trako — Project Overview
 
-## What is Tracko?
-Tracko is a comprehensive expense tracking and budget management application with multi-currency support, transaction splitting, and budget allocation features.
+## What is Trako?
+Trako is a comprehensive expense tracking and budget management application with multi-currency support, transaction splitting, and budget allocation features.
 
 ## Monorepo Structure
 

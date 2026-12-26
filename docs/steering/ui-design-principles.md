@@ -3,7 +3,7 @@ inclusion: fileMatch
 fileMatchPattern: "frontend/**/*.dart"
 ---
 
-# UI Design Principles — Tracko Frontend
+# UI Design Principles — Trako Frontend
 
 ## Core Philosophy
 Compact, data-dense layouts. Maximize visible content per screen. Avoid decorative chrome that wastes vertical space.

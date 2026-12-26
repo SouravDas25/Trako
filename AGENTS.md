@@ -12,7 +12,6 @@ Tracko is an expense management application with:
 - **`backend/`** — Spring Boot 3.2 REST API (Java 17), H2 dev / PostgreSQL prod
 - **`frontend/`** — Flutter cross-platform mobile app
 - **`cli/`** — Python CLI for API testing and database seeding
-- **`money-manager-converter/`** — CSV import tool
 
 ## Commands
 
@@ -61,12 +60,12 @@ flutter pub run build_runner build --delete-conflicting-outputs
 ### Taskfile (Recommended for dev)
 
 ```bash
-task start      # Start backend + Flutter
-task backend    # Backend only
-task flutter    # Flutter only (Chrome)
-task stop       # Stop all services
-task test       # Run all tests
-task clean      # Clean build artifacts
+task start           # Start backend + Flutter
+task start:backend   # Backend only
+task start:flutter   # Flutter only (Chrome)
+task stop            # Stop all services
+task test            # Run all tests
+task clean           # Clean build artifacts
 ```
 
 ### CLI
