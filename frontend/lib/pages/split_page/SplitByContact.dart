@@ -79,14 +79,16 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
     }
   }
 
-  /// Settles everything, or takes that back. Stops at the first failure and
-  /// then shows how far it got.
-  Future<void> settleAll(bool settle) async {
+  Future<void> settleAll(bool settle) => _settle(splits, settle);
+
+  /// Settles those of [changed] that are not settled yet, or takes that back.
+  /// Stops at the first failure and then shows how far it got.
+  Future<void> _settle(List<Split> changed, bool settle) async {
     Object? error;
     LoadingDialog.show(context);
     try {
-      for (final split in splits) {
-        if (split.id == null) continue;
+      for (final split in changed) {
+        if (split.id == null || (split.isSettled == 1) == settle) continue;
         if (settle) {
           await _splitRepo.settle(split.id!);
         } else {
@@ -218,20 +220,7 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                           EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       dense: true,
                       visualDensity: VisualDensity.compact,
-                      onTap: () async {
-                        if (item.id == null) return;
-                        try {
-                          if (item.isSettled == 1) {
-                            await _splitRepo.unsettle(item.id!);
-                          } else {
-                            await _splitRepo.settle(item.id!);
-                          }
-                        } catch (e) {
-                          // ignore
-                        }
-                        await loadData();
-                        if (mounted) setState(() {});
-                      },
+                      onTap: () => _settle([item], item.isSettled != 1),
                       leading: Container(
                         width: 40,
                         height: 40,

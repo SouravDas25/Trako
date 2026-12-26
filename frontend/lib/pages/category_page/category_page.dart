@@ -64,13 +64,16 @@ class _category_page extends AsyncLoadState<CategoryPage> {
     });
   }
 
+  AppBar _titleBar() => AppBar(title: Text("Categories"), centerTitle: true);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
   @override
   Widget completeWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text("Categories"),
-        centerTitle: true,
-      ),
+      appBar: _titleBar(),
       body: SmartRefresher(
         controller: refreshController,
         enablePullDown: true,

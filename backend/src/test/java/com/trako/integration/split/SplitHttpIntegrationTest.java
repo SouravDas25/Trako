@@ -145,6 +145,29 @@ public class SplitHttpIntegrationTest extends HttpIntegrationTestBase {
     }
 
     /**
+     * The app's "Settle" button is for all splits of a contact, also those that were paid before.
+     */
+    @Test
+    void settlingAPaidSplitAgain_keepsTheDateOfThePayment() throws Exception {
+        Map<String, Object> paid = split(dinner, asha, 300.0, null, null);
+        paid.put("isSettled", 1);
+        paid.put("settledAt", "2026-01-05T10:00:00.000Z");
+        long id = create("/api/splits", paid);
+        String paidAt = get("/api/splits/" + id).path("settledAt").asText();
+        assertThat(paidAt).startsWith("2026-01-05");
+
+        assertThat(call(HttpMethod.PATCH, "/api/splits/settle/" + id, me, null).status()).isEqualTo(200);
+        JsonNode settled = get("/api/splits/" + id);
+        assertThat(settled.path("isSettled").asInt()).isEqualTo(1);
+        assertThat(settled.path("settledAt").asText()).isEqualTo(paidAt);
+
+        // A payment that was taken back does not count any more.
+        assertThat(call(HttpMethod.PATCH, "/api/splits/unsettle/" + id, me, null).status()).isEqualTo(200);
+        assertThat(call(HttpMethod.PATCH, "/api/splits/settle/" + id, me, null).status()).isEqualTo(200);
+        assertThat(get("/api/splits/" + id).path("settledAt").asText()).isGreaterThan(paidAt);
+    }
+
+    /**
      * The app changes a split by deleting it and creating a new one.
      */
     @Test
