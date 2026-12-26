@@ -9,11 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/component/app_dropdown.dart';
 import 'package:tracko/component/transaction_list_widget.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/main.dart' as app;
+import 'package:tracko/models/account.dart';
 import 'package:tracko/models/budget_allocation_request.dart';
 import 'package:tracko/models/category.dart';
 import 'package:tracko/models/recurring_transaction.dart';
@@ -970,6 +972,68 @@ void uiIssueScenarios() {
         final offered = await _optionsOf(tester, find.text('All Categories'));
         expect(offered, contains('TRAVEL'));
         expect(offered, isNot(contains('TRANSFER')));
+      });
+
+      testWidgets('and a new recurring transfer is saved in it',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await sl<AuthService>()
+            .signInBasic(username: seedEmail, password: seedPassword);
+        final now = DateTime.now();
+        final name = 'E2E Recurring ${now.microsecondsSinceEpoch}';
+        final accounts = sl<AccountRepository>();
+        final bank = await accounts.createAccount('Bank of $name', 'INR');
+        final repo = sl<RecurringTransactionRepository>();
+        Future<RecurringTransaction?> saved() async =>
+            (await repo.getAll()).where((r) => r.name == name).firstOrNull;
+        // Other tests expect "Cash" to be the only account.
+        addTearDown(() async {
+          final id = (await saved())?.id;
+          if (id != null) await repo.delete(id);
+          final transactions = sl<TransactionRepository>();
+          for (final t in await transactions.getAll(
+              month: now.month, year: now.year)) {
+            if (t.name == name) await transactions.deleteById(t.id!);
+          }
+          await accounts.deleteAccount(bank.id!);
+        });
+        await bootToHome(tester);
+        await _openRecurringTransactions(tester);
+        await tester.tap(find.byType(FloatingActionButton));
+        await waitFor(tester, find.text('Transfer'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+
+        await tester.tap(find.text('Transfer'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        for (final (label, account) in [
+          ('From Account', 'Cash'),
+          ('To Account', bank.name),
+        ]) {
+          await tester.tap(find.ancestor(
+              of: find.text(label),
+              matching: find.byWidgetPredicate(
+                  (w) => w is AppBottomSheetPicker<Account>)));
+          await pumpFor(tester, const Duration(milliseconds: 700));
+          await tester.tap(find.widgetWithText(ListTile, account).last);
+          await pumpFor(tester, const Duration(milliseconds: 600));
+        }
+        for (final (field, text) in [
+          ('add_amount_field', '5000'),
+          ('add_description_field', name),
+        ]) {
+          await tester.tap(find.byKey(Key(field)));
+          await tester.pump();
+          await tester.enterText(find.byKey(Key(field)), text);
+          await tester.pump();
+        }
+        final save = find.widgetWithText(ElevatedButton, 'Save');
+        await tester.tap(save);
+        await _waitUntil(tester, () async => save.evaluate().isEmpty,
+            () => 'The form is still open');
+
+        expect((await saved())?.categoryId,
+            (await _categoryNamed('TRANSFER')).id);
+        expect((await saved())?.toAccountId, bank.id);
       });
 
       testWidgets('on Budget, unless there is money in it',

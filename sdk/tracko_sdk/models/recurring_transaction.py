@@ -36,7 +36,7 @@ class RecurringTransaction(BaseModel):
     original_amount: Union[StrictFloat, StrictInt] = Field(alias="originalAmount")
     exchange_rate: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, alias="exchangeRate")
     account_id: StrictInt = Field(alias="accountId")
-    category_id: StrictInt = Field(alias="categoryId")
+    category_id: Optional[StrictInt] = Field(default=None, alias="categoryId")
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     transaction_type: StrictStr = Field(alias="transactionType")
     frequency: StrictStr
