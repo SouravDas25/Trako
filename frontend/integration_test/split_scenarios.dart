@@ -1082,5 +1082,20 @@ void splitScenarios() {
       expect(after.map((s) => s.amount), [30, 50]);
       expect(after.map((s) => s.isSettled), [1, 0]);
     });
+
+    testWidgets('says whose amount a lock belongs to',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [70, 20]);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _enter(tester, 0, '20');
+      expect(_locked(tester), [0, 2]);
+      expect(tester.widget<IconButton>(_lock(0)).tooltip, contains('your'));
+      expect(tester.widget<IconButton>(_lock(2)).tooltip,
+          contains(contacts[1].name));
+    });
   });
 }

@@ -282,7 +282,9 @@ class SplitManagerSection extends StatelessWidget {
                             style: IconButton.styleFrom(
                                 tapTargetSize:
                                     MaterialTapTargetSize.shrinkWrap),
-                            tooltip: "Adjust automatically",
+                            tooltip: isYouRow
+                                ? "Adjust your amount automatically"
+                                : "Adjust the amount of $name automatically",
                             onPressed: () => onRelease(index),
                           )
                         else if (mode != SplitMode.equal)
