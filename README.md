@@ -47,7 +47,7 @@ An app that you built yourself has another signature, so uninstall it first.
 
 ## Releases
 
-A release has the Android app and the CLI. It is made an hour after the last push to `main`, so that several commits share one. To release at once, run the *Build & Release Trako* workflow by hand. The `release` branch is at the last released commit.
+A release has the Android app and the CLI. It is made an hour after the last push to `main`, so that several commits share one. To release at once, run the *Build & Release Trako* workflow by hand. Each release is a version tag on a commit of `main`.
 
 The Android app needs a signing key, which `python scripts/create_android_key.py` creates once.
 

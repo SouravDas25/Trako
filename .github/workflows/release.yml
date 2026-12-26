@@ -5,7 +5,8 @@ name: Build & Release Trako
 # without the wait, start this workflow by hand.
 #
 # The hour is the wait timer of the "release-wait" environment, in the settings of
-# the repository. The "release" branch is at the last released commit.
+# the repository. A release makes a version tag on its commit, once all its files
+# are uploaded, so a commit with such a tag is already released.
 on:
   push:
     branches:
@@ -30,10 +31,10 @@ jobs:
         id: check
         run: |
           MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
-          RELEASED=$(git ls-remote origin refs/heads/release | cut -f1)
+          VERSION_TAGS=$(git ls-remote --tags origin 'v*')
           if [ "$GITHUB_SHA" != "$MAIN" ]; then
             echo "::notice::Not released: this is not the newest commit on main."
-          elif [ "$GITHUB_SHA" = "$RELEASED" ]; then
+          elif grep -q "^$GITHUB_SHA" <<< "$VERSION_TAGS"; then
             echo "::notice::Not released: this commit already is."
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
@@ -296,6 +297,3 @@ jobs:
             trako-macos-x86_64
             trako-macos-arm64
             trako-windows-x86_64.exe
-
-      - name: Move the release branch to this commit
-        run: git push origin "$GITHUB_SHA:refs/heads/release"
