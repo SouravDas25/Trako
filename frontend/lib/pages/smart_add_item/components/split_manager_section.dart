@@ -6,6 +6,8 @@ import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/models/contact.dart';
 
 class SplitManagerSection extends StatelessWidget {
+  /// Whether it is still unknown who is in the split.
+  final bool isLoading;
   final List<Contact> frequentSplitters;
   final Set<Contact> splitList;
   final SplitMode mode;
@@ -26,6 +28,7 @@ class SplitManagerSection extends StatelessWidget {
 
   const SplitManagerSection({
     Key? key,
+    required this.isLoading,
     required this.frequentSplitters,
     required this.splitList,
     required this.mode,
@@ -71,7 +74,7 @@ class SplitManagerSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final contactsList = splitList.toList(growable: false);
-    final hasSplits = contactsList.isNotEmpty;
+    final hasSplits = !isLoading && contactsList.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,7 +101,7 @@ class SplitManagerSection extends StatelessWidget {
             TextButton.icon(
               icon: Icon(Icons.person_add_outlined, size: 18),
               label: Text("Add"),
-              onPressed: () => onCallSplitPage(),
+              onPressed: isLoading ? null : () => onCallSplitPage(),
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).primaryColor,
               ),
@@ -142,7 +145,12 @@ class SplitManagerSection extends StatelessWidget {
           ),
           SizedBox(height: 8),
         ],
-        if (!hasSplits && frequentSplitters.isEmpty)
+        if (isLoading)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (!hasSplits && frequentSplitters.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Row(

@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/config/api_config.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
+import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/smart_add_item/components/split_manager_section.dart';
 import 'package:tracko/pages/split_page/SplitPage.dart';
 import 'package:tracko/repositories/account_repository.dart';
@@ -24,9 +26,11 @@ import 'app_test.dart';
 /// that is down.
 const String _deadServer = 'http://localhost:8099';
 
+const String _splitsOfExpense = '${ApiConfig.splits}/transaction/';
+
 Future<void> _untouched(RequestOptions request) async {}
 
-/// Changes the app's requests, for example sends them to [_deadServer].
+/// Holds up the app's requests, or sends them to [_deadServer].
 Future<void> Function(RequestOptions request) _intercept = _untouched;
 
 final Finder _homeFinder = find.byKey(const Key('home_scaffold'));
@@ -204,18 +208,39 @@ Future<List<Split>> _savedSplits(int id, List<Contact> contacts) async {
   ];
 }
 
-Future<void> _open(WidgetTester tester, String description) async {
+/// Opens the form from Home. It loads the transaction again after it opens.
+Future<void> _open(WidgetTester tester, String description,
+    {Duration loading = const Duration(seconds: 2)}) async {
   final tile = find.widgetWithText(TransactionTile, description);
   await waitFor(tester, tile);
   await tester.tap(tile);
   await waitFor(tester, find.byKey(const Key('add_amount_field')));
-  // The form loads the transaction again after it opens.
-  await pumpFor(tester, const Duration(seconds: 2));
+  await pumpFor(tester, loading);
+}
+
+/// Opens the form from Search, which does not know the splits.
+Future<void> _openFromSearch(WidgetTester tester, String description) async {
+  await tester.tap(find.byTooltip('Search'));
+  final field = find.widgetWithText(TextField, 'Search transactions...');
+  await waitFor(tester, field);
+  await pumpFor(tester, const Duration(milliseconds: 500));
+  // The number that only this expense has in its description.
+  await _tapAndEnter(tester, field, description.split(' ').last);
+  final tile = find.byWidgetPredicate(
+      (w) => w is SearchHitTile && w.hit.transaction.name == description);
+  await waitFor(tester, tile);
+  await tester.tap(tile);
+  await waitFor(tester, find.byKey(const Key('add_amount_field')));
+  await pumpFor(tester, const Duration(milliseconds: 500));
 }
 
 Future<void> _save(WidgetTester tester) async {
-  await tester.tap(_saveButton);
   final end = DateTime.now().add(const Duration(seconds: 20));
+  while (tester.widget<ElevatedButton>(_saveButton).onPressed == null) {
+    if (DateTime.now().isAfter(end)) throw TestFailure('Save stays disabled');
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.tap(_saveButton);
   while (_saveButton.evaluate().isNotEmpty) {
     if (DateTime.now().isAfter(end)) throw TestFailure('The form is still open');
     await tester.pump(const Duration(milliseconds: 100));
@@ -674,6 +699,191 @@ void splitScenarios() {
     });
 
     tearDown(() => _intercept = _untouched);
+
+    /// Lets the stored splits arrive [after] everything else.
+    void delaySplits(Duration after) =>
+        _intercept = (request) => request.path.startsWith(_splitsOfExpense)
+            ? Future.delayed(after)
+            : Future.value();
+
+    testWidgets('saves the new total, even if it is still loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      // The stored splits arrive while the save waits for its answer.
+      _intercept = (request) => request.method == 'PUT'
+          ? Future.delayed(const Duration(seconds: 3))
+          : request.path.startsWith(_splitsOfExpense)
+              ? Future.delayed(const Duration(milliseconds: 1500))
+              : Future.value();
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '18000');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await _savedSplits(expense.id!, contacts);
+      expect(saved.map((s) => s.amount), [60, 60]);
+    });
+
+    testWidgets('keeps splits that it has not loaded yet',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _openFromSearch(tester, expense.name);
+      await _tapAndEnter(tester, _descriptionField, '${expense.name} edited');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await _savedSplits(expense.id!, contacts);
+      expect(saved.map((s) => s.amount), [30, 30]);
+      expect((await sl<TransactionRepository>().getById(expense.id!)).name,
+          '${expense.name} edited');
+    });
+
+    testWidgets('keeps a change that is made as soon as it allows one',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await waitFor(tester, find.text(SplitMode.weight.label));
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      expect(_shownMode(tester), SplitMode.weight);
+      expect(_texts(tester), ['2', '1', '1']);
+    });
+
+    testWidgets('has no split if it became an income while it was loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '18000');
+      await tester.tap(find.text('Income'));
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      await selectFromPicker(tester, const Key('add_category_picker'), 'INCOME');
+      await _save(tester);
+
+      _intercept = _untouched;
+      expect(await sl<SplitRepository>().getByTransactionId(expense.id!),
+          isEmpty);
+      final saved = await sl<TransactionRepository>().getById(expense.id!);
+      expect(saved.transactionType, TransactionType.CREDIT);
+      expect(saved.originalAmount, 180);
+    });
+
+    testWidgets('lets the same people adjust to a total typed while it loads',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [30, 35]);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      await _enterTotal(tester, '20000');
+      // Lets the loading end.
+      await pumpFor(tester, const Duration(seconds: 3));
+      // Bina pays the same as you, so she still adjusts.
+      expect(_texts(tester), ['85.00', '30.00', '85.00']);
+      expect(_locked(tester), [1]);
+    });
+
+    testWidgets('shows the currency of the expense while it is loading',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final expense = await _createExpense(100, [], [],
+          currency: 'USD', exchangeRate: 80);
+      await bootToHome(tester);
+
+      delaySplits(const Duration(seconds: 2));
+      await _open(tester, expense.name,
+          loading: const Duration(milliseconds: 500));
+      final currency = find.byType(DropdownButton<String>);
+      expect(tester.widget<DropdownButton<String>>(currency).value, 'USD');
+      // What is typed in before the end of the loading stays.
+      await _tapAndEnter(
+          tester,
+          find.descendant(
+              of: find
+                  .ancestor(
+                      of: find.text('Exchange Rate:'),
+                      matching: find.byType(Row))
+                  .first,
+              matching: find.byType(TextField)),
+          '90');
+      await _save(tester);
+
+      _intercept = _untouched;
+      final saved = await sl<TransactionRepository>().getById(expense.id!);
+      expect(saved.originalCurrency, 'USD');
+      expect(saved.amount, 9000);
+    });
+
+    for (final (what, path) in [
+      ('splits', _splitsOfExpense),
+      ('contacts', ApiConfig.contacts),
+    ]) {
+      testWidgets('does not delete the splits if the $what do not load',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final contacts = await _createContacts();
+        final expense = await _createExpense(90, contacts, [30, 30],
+            weight: 1, totalWeight: 3);
+        await bootToHome(tester);
+
+        _intercept = (request) async {
+          if (request.method != 'GET' || !request.path.startsWith(path)) return;
+          await Future.delayed(const Duration(seconds: 2));
+          request.baseUrl = _deadServer;
+        };
+        await _openFromSearch(tester, expense.name);
+        final description = '${expense.name} edited';
+        await _tapAndEnter(tester, _descriptionField, description);
+        // Lets the loading fail. Windows takes a while to refuse a connection.
+        await pumpFor(tester, const Duration(seconds: 6));
+        _intercept = _untouched;
+        await tester.tap(_saveButton);
+        await pumpFor(tester, const Duration(seconds: 2));
+        var saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [30, 30]);
+
+        await waitFor(tester, find.text('Retry'));
+        await tester.tap(find.text('Retry'));
+        await waitFor(tester, find.byType(SegmentedButton<SplitMode>));
+        expect(_shownAmounts(tester), ['30.00', '30.00', '30.00']);
+        await _save(tester);
+        saved = await _savedSplits(expense.id!, contacts);
+        expect(saved.map((s) => s.amount), [30, 30]);
+        expect((await sl<TransactionRepository>().getById(expense.id!)).name,
+            description);
+      });
+    }
 
     testWidgets('keeps who has paid back in a foreign currency',
         (WidgetTester tester) async {
