@@ -187,13 +187,15 @@ Returns a plain number (not JSON object):
     "userId": "user-uuid",
     "contactId": 3,
     "amount": 250.0,
-    "settled": false,
-    "createdAt": "2026-04-15T10:30:00"
+    "weight": 1.0,
+    "totalWeight": 4.0,
+    "settledAt": null,
+    "isSettled": 0
   }
 ]
 ```
 
-Empty array `[]` means no unsettled splits.
+`weight` and `totalWeight` are `null` if the amount was typed in. Empty array `[]` means no unsettled splits.
 
 ---
 

@@ -10,6 +10,8 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 
 # Force UTF-8 to prevent encoding errors on Windows
 console = Console()
+# Progress goes here, so that the output of --raw is nothing but JSON.
+progress_console = Console(stderr=True)
 
 # Use ASCII icons on Windows to prevent encoding errors
 IS_WINDOWS = sys.platform == "win32"
@@ -21,12 +23,14 @@ ICONS = {
 }
 
 
+def _to_json(value: Any) -> Any:
+    """Models as objects, wherever they are in the data, and everything else as text."""
+    return value.model_dump(by_alias=True) if hasattr(value, "model_dump") else str(value)
+
+
 def print_json(data: Any) -> None:
     """Print data as formatted JSON."""
-    if hasattr(data, "model_dump"):
-        console.print_json(json.dumps(data.model_dump(by_alias=True), default=str))
-    else:
-        console.print_json(json.dumps(data, default=str))
+    console.print_json(json.dumps(data, default=_to_json))
 
 
 def print_success(message: str) -> None:
@@ -62,7 +66,7 @@ def spinner(text: str):
     with Progress(
         SpinnerColumn(spinner_name=spinner_style),
         TextColumn("[progress.description]{task.description}"),
-        console=console,
+        console=progress_console,
     ) as progress:
         progress.add_task(description=text, total=None)
         yield

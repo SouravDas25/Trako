@@ -224,98 +224,98 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
                     ),
                   ),
                   margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: ListTile(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    onTap: () async {
-                      if (item.id == null) return;
-                      try {
-                        if (item.isSettled == 1) {
-                          await _splitRepo.unsettle(item.id!);
-                        } else {
-                          await _splitRepo.settle(item.id!);
+                  // The ripple of a tap would be hidden behind the colour above.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      onTap: () async {
+                        if (item.id == null) return;
+                        try {
+                          if (item.isSettled == 1) {
+                            await _splitRepo.unsettle(item.id!);
+                          } else {
+                            await _splitRepo.settle(item.id!);
+                          }
+                        } catch (e) {
+                          // ignore
                         }
-                      } catch (e) {
-                        // ignore
-                      }
-                      await loadData();
-                      if (mounted) setState(() {});
-                    },
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).primaryColor,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                Theme.of(context).primaryColor.withOpacity(0.3),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
+                        await loadData();
+                        if (mounted) setState(() {});
+                      },
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).primaryColor,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  Theme.of(context).primaryColor.withOpacity(0.3),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: Text(
+                            CommonUtil.getInitials(item.transaction?.name ?? ''),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onPrimary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
+                        ),
+                      ),
+                      title: Text(
+                        item.transaction?.name ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).textTheme.bodyLarge?.color,
+                        ),
+                      ),
+                      subtitle: Row(
+                        children: <Widget>[
+                          Padding(
+                            padding: EdgeInsets.symmetric(vertical: 2.0),
+                            child: item.isSettled == 1
+                                ? Icon(
+                                    Icons.check_circle,
+                                    size: 14.0,
+                                    color: Colors.green,
+                                  )
+                                : Icon(
+                                    Icons.schedule,
+                                    size: 14.0,
+                                    color: Colors.red,
+                                  ),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            item.isSettled == 1 ? "Settled" : "Pending",
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: item.isSettled == 1
+                                    ? Colors.green
+                                    : Colors.red,
+                                fontWeight: FontWeight.w600),
+                          )
                         ],
                       ),
-                      child: Center(
-                        child: Text(
-                          CommonUtil.getInitials(item.transaction?.name ?? ''),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      item.transaction?.name ?? '',
-                      style: TextStyle(
-                        fontSize: 16.0,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).textTheme.bodyLarge?.color,
-                      ),
-                    ),
-                    subtitle: Row(
-                      children: <Widget>[
-                        Padding(
-                          padding: EdgeInsets.symmetric(vertical: 2.0),
-                          child: item.isSettled == 1
-                              ? Icon(
-                                  Icons.check_circle,
-                                  size: 14.0,
-                                  color: Colors.green,
-                                )
-                              : Icon(
-                                  Icons.schedule,
-                                  size: 14.0,
-                                  color: Colors.red,
-                                ),
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          item.isSettled == 1 ? "Settled" : "Pending",
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: item.isSettled == 1
-                                  ? Colors.green
-                                  : Colors.red,
-                              fontWeight: FontWeight.w600),
-                        )
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        WidgetUtil.transformAmount2TextWidget(
-                            item.isSettled == 1
-                                ? TransactionType.CREDIT
-                                : TransactionType.DEBIT,
-                            item.amount,
-                            addSign: false),
-                        const SizedBox(width: 8),
-                      ],
+                      trailing: WidgetUtil.transformAmount2TextWidget(
+                          item.isSettled == 1
+                              ? TransactionType.CREDIT
+                              : TransactionType.DEBIT,
+                          item.amount,
+                          addSign: false),
                     ),
                   ),
                 );
@@ -340,12 +340,17 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
               child: ListTile(
                 contentPadding:
                     EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                leading: Text(
-                  "Total Amount Due ",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 18.0,
-                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                // Gets smaller if a high amount leaves too little room.
+                title: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    "Total Amount Due",
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 18.0,
+                      color: Theme.of(context).textTheme.bodyLarge?.color,
+                    ),
                   ),
                 ),
                 trailing: dueAmount <= 0.0

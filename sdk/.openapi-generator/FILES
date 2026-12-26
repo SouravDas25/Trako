@@ -9,6 +9,8 @@ docs/AccountsApi.md
 docs/AllocateFunds200Response.md
 docs/AnalyticsApi.md
 docs/AnalyticsResponseDTO.md
+docs/AuthConfig200Response.md
+docs/AuthConfigResponse.md
 docs/AuthenticationApi.md
 docs/AuthicationRequest.md
 docs/BudgetAllocationRequestDTO.md
@@ -27,6 +29,7 @@ docs/Create2200Response.md
 docs/Delete200Response.md
 docs/ExchangeRateApiResponse.md
 docs/ExchangeRatesApi.md
+docs/ExternalAuthServer.md
 docs/GetAll1200Response.md
 docs/GetAll200Response.md
 docs/GetAll2200Response.md
@@ -54,6 +57,7 @@ docs/HealthApi.md
 docs/JSONStoreApi.md
 docs/JsonStore.md
 docs/JwtResponse.md
+docs/LinkIdentity200Response.md
 docs/ListMine200Response.md
 docs/LoginRequest.md
 docs/Me200Response.md
@@ -70,6 +74,7 @@ docs/StatsPointDTO.md
 docs/StatsResponseDTO.md
 docs/Transaction.md
 docs/TransactionDetailDTO.md
+docs/TransactionFieldChangeDTO.md
 docs/TransactionHistoryApi.md
 docs/TransactionHistoryDTO.md
 docs/TransactionHistoryPageDTO.md
@@ -80,11 +85,11 @@ docs/TransactionSearchResultDTO.md
 docs/TransactionSummaryDTO.md
 docs/TransactionsApi.md
 docs/TransactionsPageDTO.md
-docs/UpdateProfile200Response.md
 docs/User.md
 docs/UserCurrenciesApi.md
 docs/UserCurrency.md
 docs/UserCurrencyRequest.md
+docs/UserIdentityRequest.md
 docs/UserProfileUpdateRequest.md
 docs/UserSaveRequest.md
 docs/UsersApi.md
@@ -95,9 +100,12 @@ setup.cfg
 setup.py
 test-requirements.txt
 test/__init__.py
-test/test_get_all_history200_response.py
-test/test_transaction_history_api.py
-test/test_transaction_history_page_dto.py
+test/test_auth_config200_response.py
+test/test_auth_config_response.py
+test/test_external_auth_server.py
+test/test_link_identity200_response.py
+test/test_transaction_field_change_dto.py
+test/test_user_identity_request.py
 tox.ini
 tracko_sdk/__init__.py
 tracko_sdk/api/__init__.py
@@ -126,6 +134,8 @@ tracko_sdk/models/account.py
 tracko_sdk/models/account_save_request.py
 tracko_sdk/models/allocate_funds200_response.py
 tracko_sdk/models/analytics_response_dto.py
+tracko_sdk/models/auth_config200_response.py
+tracko_sdk/models/auth_config_response.py
 tracko_sdk/models/authication_request.py
 tracko_sdk/models/budget_allocation_request_dto.py
 tracko_sdk/models/budget_category_dto.py
@@ -139,6 +149,7 @@ tracko_sdk/models/create200_response.py
 tracko_sdk/models/create2200_response.py
 tracko_sdk/models/delete200_response.py
 tracko_sdk/models/exchange_rate_api_response.py
+tracko_sdk/models/external_auth_server.py
 tracko_sdk/models/get_all1200_response.py
 tracko_sdk/models/get_all200_response.py
 tracko_sdk/models/get_all2200_response.py
@@ -164,6 +175,7 @@ tracko_sdk/models/get_stats200_response.py
 tracko_sdk/models/get_yearly_summaries200_response.py
 tracko_sdk/models/json_store.py
 tracko_sdk/models/jwt_response.py
+tracko_sdk/models/link_identity200_response.py
 tracko_sdk/models/list_mine200_response.py
 tracko_sdk/models/login_request.py
 tracko_sdk/models/me200_response.py
@@ -177,6 +189,7 @@ tracko_sdk/models/stats_point_dto.py
 tracko_sdk/models/stats_response_dto.py
 tracko_sdk/models/transaction.py
 tracko_sdk/models/transaction_detail_dto.py
+tracko_sdk/models/transaction_field_change_dto.py
 tracko_sdk/models/transaction_history_dto.py
 tracko_sdk/models/transaction_history_page_dto.py
 tracko_sdk/models/transaction_period_summary_dto.py
@@ -185,10 +198,10 @@ tracko_sdk/models/transaction_search_hit_dto.py
 tracko_sdk/models/transaction_search_result_dto.py
 tracko_sdk/models/transaction_summary_dto.py
 tracko_sdk/models/transactions_page_dto.py
-tracko_sdk/models/update_profile200_response.py
 tracko_sdk/models/user.py
 tracko_sdk/models/user_currency.py
 tracko_sdk/models/user_currency_request.py
+tracko_sdk/models/user_identity_request.py
 tracko_sdk/models/user_profile_update_request.py
 tracko_sdk/models/user_save_request.py
 tracko_sdk/py.typed

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -44,10 +46,40 @@ class SplitManagerSection extends StatelessWidget {
     required this.onRelease,
   }) : super(key: key);
 
-  Widget _valueField(int index, String name) {
+  static const _valueStyle =
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+
+  static const double _fieldPadding = 8;
+  static const _fieldBorder = OutlineInputBorder();
+  static const _lockSize = Size(40, 36);
+
+  /// The least room for a name next to the amounts. With less than that, the
+  /// amounts go below the name.
+  static const double _minNameWidth = 80;
+
+  String _shareText(int index) =>
+      "$currencySymbol ${shares[index].toStringAsFixed(2)}";
+
+  /// How wide the widest of [texts] is, so that they all fit in one column.
+  double _widest(BuildContext context, Iterable<String> texts, TextStyle? base) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var widest = 0.0;
+    for (final text in texts) {
+      painter.text = TextSpan(text: text, style: base?.merge(_valueStyle));
+      painter.layout();
+      widest = max(widest, painter.width);
+    }
+    painter.dispose();
+    return widest.ceilToDouble();
+  }
+
+  Widget _valueField(int index, String name, double width) {
     final isWeight = mode == SplitMode.weight;
     return SizedBox(
-      width: isWeight ? 56 : 96,
+      width: width,
       child: Semantics(
         label: isWeight ? "Weight of $name" : "Amount of $name",
         child: TextField(
@@ -59,11 +91,12 @@ class SplitManagerSection extends StatelessWidget {
             FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
           ],
           textAlign: TextAlign.end,
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: _valueStyle,
           decoration: InputDecoration(
             isDense: true,
-            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(
+                horizontal: _fieldPadding, vertical: _fieldPadding),
+            border: _fieldBorder,
             hintText: isWeight ? "0" : shares[index].toStringAsFixed(2),
           ),
         ),
@@ -71,8 +104,64 @@ class SplitManagerSection extends StatelessWidget {
     );
   }
 
+  double _fieldWidth(BuildContext context) => switch (mode) {
+        SplitMode.equal => 0,
+        SplitMode.weight => 56,
+        SplitMode.amount => max(
+            96,
+            // With room for the cursor.
+            _widest(context, valueControllers.map((c) => c.text),
+                    Theme.of(context).textTheme.bodyLarge) +
+                2 * (_fieldPadding + _fieldBorder.gapPadding) +
+                4),
+      };
+
+  /// Wide enough to keep the weights in one column.
+  double _shareWidth(BuildContext context) => mode == SplitMode.amount
+      ? 0
+      : max(
+          96,
+          _widest(context, [for (var i = 0; i < shares.length; i++) _shareText(i)],
+              DefaultTextStyle.of(context).style));
+
+  /// What the person at [index] pays, and the field to change it.
+  List<Widget> _values(BuildContext context, int index, String name,
+          double fieldWidth, double shareWidth) =>
+      [
+        if (isFixed(index))
+          IconButton(
+            key: Key('split_lock_$index'),
+            icon: Icon(Icons.lock_outline, size: 18),
+            color: Theme.of(context).primaryColor,
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tight(_lockSize),
+            style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            tooltip: index == 0
+                ? "Adjust your amount automatically"
+                : "Adjust the amount of $name automatically",
+            onPressed: () => onRelease(index),
+          )
+        else if (mode == SplitMode.amount)
+          // As high as a lock, or the rows below would move when one appears.
+          SizedBox(width: 8, height: _lockSize.height)
+        else if (mode == SplitMode.weight)
+          SizedBox(width: 8),
+        if (mode != SplitMode.equal) _valueField(index, name, fieldWidth),
+        if (mode != SplitMode.amount) ...[
+          SizedBox(width: 8),
+          SizedBox(
+            width: shareWidth,
+            child: Text(_shareText(index),
+                textAlign: TextAlign.end, style: _valueStyle),
+          ),
+        ],
+      ];
+
   @override
   Widget build(BuildContext context) {
+    final fieldWidth = _fieldWidth(context);
+    final shareWidth = _shareWidth(context);
     final contactsList = splitList.toList(growable: false);
     final hasSplits = !isLoading && contactsList.isNotEmpty;
 
@@ -190,7 +279,6 @@ class SplitManagerSection extends StatelessWidget {
             shrinkWrap: true,
             itemCount: contactsList.length + 1, // +1 for "You" row
             itemBuilder: (context, int index) {
-              final share = shares[index];
               final isYouRow = index == 0;
               final Contact? element =
                   isYouRow ? null : contactsList[index - 1];
@@ -225,88 +313,86 @@ class SplitManagerSection extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).primaryColor,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              CommonUtil.getInitials(name),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                              if (!isYouRow &&
-                                  element?.phoneNo != null &&
-                                  element!.phoneNo!.isNotEmpty)
-                                Text(
-                                  element.phoneNo!,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Theme.of(context).hintColor,
+                    child: LayoutBuilder(builder: (context, constraints) {
+                      final room = constraints.maxWidth -
+                          (32 + 10) -
+                          (mode == SplitMode.amount ? _lockSize.width : 8) -
+                          (mode == SplitMode.weight ? 8 : 0) -
+                          fieldWidth -
+                          shareWidth;
+                      final isStacked = room < _minNameWidth;
+                      // The same widgets either way. The field would otherwise
+                      // lose the focus when a long amount is typed in.
+                      return Flex(
+                        direction:
+                            isStacked ? Axis.vertical : Axis.horizontal,
+                        crossAxisAlignment: isStacked
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            flex: isStacked ? 0 : 1,
+                            fit: FlexFit.tight,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).primaryColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      CommonUtil.getInitials(name),
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onPrimary,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                            ],
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                      if (!isYouRow &&
+                                          element?.phoneNo != null &&
+                                          element!.phoneNo!.isNotEmpty)
+                                        Text(
+                                          element.phoneNo!,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context).hintColor,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (isFixed(index))
-                          IconButton(
-                            key: Key('split_lock_$index'),
-                            icon: Icon(Icons.lock_outline, size: 18),
-                            color: Theme.of(context).primaryColor,
-                            padding: EdgeInsets.zero,
-                            // No higher than the field, or the rows below would
-                            // move while an amount is typed in.
-                            constraints: BoxConstraints.tightFor(
-                                width: 40, height: 36),
-                            style: IconButton.styleFrom(
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap),
-                            tooltip: isYouRow
-                                ? "Adjust your amount automatically"
-                                : "Adjust the amount of $name automatically",
-                            onPressed: () => onRelease(index),
-                          )
-                        else if (mode != SplitMode.equal)
-                          SizedBox(width: 8),
-                        if (mode != SplitMode.equal) ...[
-                          _valueField(index, name),
-                        ],
-                        if (mode != SplitMode.amount) ...[
-                          SizedBox(width: 8),
-                          // Wide enough to keep the weights in one column.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(minWidth: 96),
-                            child: Text(
-                              "$currencySymbol ${share.toStringAsFixed(2)}",
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w600),
+                          Padding(
+                            padding: EdgeInsets.only(top: isStacked ? 4 : 0),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: _values(context, index, name,
+                                  fieldWidth, shareWidth),
                             ),
                           ),
                         ],
-                      ],
-                    ),
+                      );
+                    }),
                   ),
                 ),
               );

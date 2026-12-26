@@ -20,6 +20,7 @@ import json
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from tracko_sdk.models.transaction_field_change_dto import TransactionFieldChangeDTO
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -37,7 +38,8 @@ class TransactionHistoryDTO(BaseModel):
     original_currency: Optional[StrictStr] = Field(default=None, alias="originalCurrency")
     var_date: Optional[datetime] = Field(default=None, alias="date")
     transaction_type: Optional[StrictInt] = Field(default=None, alias="transactionType")
-    __properties: ClassVar[List[str]] = ["id", "transactionId", "operation", "changedAt", "linkedTransactionId", "name", "amount", "originalCurrency", "date", "transactionType"]
+    changes: Optional[List[TransactionFieldChangeDTO]] = None
+    __properties: ClassVar[List[str]] = ["id", "transactionId", "operation", "changedAt", "linkedTransactionId", "name", "amount", "originalCurrency", "date", "transactionType", "changes"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -78,6 +80,13 @@ class TransactionHistoryDTO(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in changes (list)
+        _items = []
+        if self.changes:
+            for _item in self.changes:
+                if _item:
+                    _items.append(_item.to_dict())
+            _dict['changes'] = _items
         return _dict
 
     @classmethod
@@ -99,7 +108,8 @@ class TransactionHistoryDTO(BaseModel):
             "amount": obj.get("amount"),
             "originalCurrency": obj.get("originalCurrency"),
             "date": obj.get("date"),
-            "transactionType": obj.get("transactionType")
+            "transactionType": obj.get("transactionType"),
+            "changes": [TransactionFieldChangeDTO.from_dict(_item) for _item in obj["changes"]] if obj.get("changes") is not None else None
         })
         return _obj
 

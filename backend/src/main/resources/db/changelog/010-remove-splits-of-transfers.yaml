@@ -1,0 +1,13 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 010-remove-splits-of-transfers
+            author: sd25
+            changes:
+                # Turning an expense into a transfer used to leave its splits, so the contacts kept
+                # owing money for it. A transfer is a pair of transactions that link to each other.
+                -   sql:
+                        sql: >-
+                            DELETE FROM splits WHERE transaction_id IN (
+                            SELECT t.id FROM transactions t
+                            JOIN transactions other ON other.id = t.linked_transaction_id
+                            WHERE other.linked_transaction_id = t.id)

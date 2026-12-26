@@ -191,6 +191,8 @@ class _SplitPage extends RefreshableState<SplitPage> {
                 },
                 title: Text(
                   row.contact.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -203,6 +205,8 @@ class _SplitPage extends RefreshableState<SplitPage> {
                     row.contact.phoneNo.isNotEmpty
                         ? row.contact.phoneNo
                         : row.contact.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
                       color: Theme.of(context).hintColor,

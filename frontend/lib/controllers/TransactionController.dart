@@ -68,6 +68,11 @@ class TransactionController {
     final splitRepo = sl<SplitRepository>();
     if (id == null || id == 0) return;
 
+    Future<void> create(Split split) async {
+      split.transactionId = id;
+      split.id = (await splitRepo.create(split)).id;
+    }
+
     final toCreate = List<Split>.of(splits);
     for (final old in await splitRepo.getByTransactionId(id)) {
       if (old.id == null) continue;
@@ -78,15 +83,22 @@ class TransactionController {
               (s.amount - old.amount).abs() < 0.005)
           : -1;
       if (kept >= 0) {
-        toCreate.removeAt(kept);
-      } else {
-        await splitRepo.delete(old.id!);
+        final split = toCreate.removeAt(kept);
+        if (split.weight == old.weight &&
+            split.totalWeight == old.totalWeight) {
+          continue;
+        }
+        // Created before the old one is deleted. If that fails, it is still
+        // known who has paid back.
+        await create(split
+          ..isSettled = 1
+          ..settledAt = old.settledAt);
       }
+      await splitRepo.delete(old.id!);
     }
 
     for (final split in toCreate) {
-      split.transactionId = id;
-      split.id = (await splitRepo.create(split)).id;
+      await create(split);
     }
   }
 

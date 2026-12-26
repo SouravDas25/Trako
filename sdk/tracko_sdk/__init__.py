@@ -50,6 +50,8 @@ from tracko_sdk.models.account import Account
 from tracko_sdk.models.account_save_request import AccountSaveRequest
 from tracko_sdk.models.allocate_funds200_response import AllocateFunds200Response
 from tracko_sdk.models.analytics_response_dto import AnalyticsResponseDTO
+from tracko_sdk.models.auth_config200_response import AuthConfig200Response
+from tracko_sdk.models.auth_config_response import AuthConfigResponse
 from tracko_sdk.models.authication_request import AuthicationRequest
 from tracko_sdk.models.budget_allocation_request_dto import BudgetAllocationRequestDTO
 from tracko_sdk.models.budget_category_dto import BudgetCategoryDTO
@@ -63,6 +65,7 @@ from tracko_sdk.models.create200_response import Create200Response
 from tracko_sdk.models.create2200_response import Create2200Response
 from tracko_sdk.models.delete200_response import Delete200Response
 from tracko_sdk.models.exchange_rate_api_response import ExchangeRateApiResponse
+from tracko_sdk.models.external_auth_server import ExternalAuthServer
 from tracko_sdk.models.get_all1200_response import GetAll1200Response
 from tracko_sdk.models.get_all200_response import GetAll200Response
 from tracko_sdk.models.get_all2200_response import GetAll2200Response
@@ -88,6 +91,7 @@ from tracko_sdk.models.get_stats200_response import GetStats200Response
 from tracko_sdk.models.get_yearly_summaries200_response import GetYearlySummaries200Response
 from tracko_sdk.models.json_store import JsonStore
 from tracko_sdk.models.jwt_response import JwtResponse
+from tracko_sdk.models.link_identity200_response import LinkIdentity200Response
 from tracko_sdk.models.list_mine200_response import ListMine200Response
 from tracko_sdk.models.login_request import LoginRequest
 from tracko_sdk.models.me200_response import Me200Response
@@ -101,6 +105,7 @@ from tracko_sdk.models.stats_point_dto import StatsPointDTO
 from tracko_sdk.models.stats_response_dto import StatsResponseDTO
 from tracko_sdk.models.transaction import Transaction
 from tracko_sdk.models.transaction_detail_dto import TransactionDetailDTO
+from tracko_sdk.models.transaction_field_change_dto import TransactionFieldChangeDTO
 from tracko_sdk.models.transaction_history_dto import TransactionHistoryDTO
 from tracko_sdk.models.transaction_history_page_dto import TransactionHistoryPageDTO
 from tracko_sdk.models.transaction_period_summary_dto import TransactionPeriodSummaryDTO
@@ -109,9 +114,9 @@ from tracko_sdk.models.transaction_search_hit_dto import TransactionSearchHitDTO
 from tracko_sdk.models.transaction_search_result_dto import TransactionSearchResultDTO
 from tracko_sdk.models.transaction_summary_dto import TransactionSummaryDTO
 from tracko_sdk.models.transactions_page_dto import TransactionsPageDTO
-from tracko_sdk.models.update_profile200_response import UpdateProfile200Response
 from tracko_sdk.models.user import User
 from tracko_sdk.models.user_currency import UserCurrency
 from tracko_sdk.models.user_currency_request import UserCurrencyRequest
+from tracko_sdk.models.user_identity_request import UserIdentityRequest
 from tracko_sdk.models.user_profile_update_request import UserProfileUpdateRequest
 from tracko_sdk.models.user_save_request import UserSaveRequest

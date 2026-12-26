@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Split;
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
@@ -9,6 +10,7 @@ import 'package:tracko/di/di.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
+import 'package:tracko/pages/history_page/transaction_history_page.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/smart_add_item/components/split_manager_section.dart';
 import 'package:tracko/pages/split_page/SplitPage.dart';
@@ -58,6 +60,59 @@ List<int> _locked(WidgetTester tester) => [
 void _usePhoneViewport(WidgetTester tester) {
   useTallViewport(tester);
   tester.view.physicalSize = const Size(360, 2000);
+}
+
+/// The narrowest phones there are.
+void _useNarrowViewport(WidgetTester tester) {
+  useTallViewport(tester);
+  tester.view.physicalSize = const Size(320, 2000);
+}
+
+/// How many lines each text of [finder] takes.
+List<int> _lines(WidgetTester tester, Finder finder) => [
+      for (final element in find
+          .descendant(
+              of: finder, matching: find.byType(RichText), matchRoot: true)
+          .evaluate())
+        _lineCount(element.renderObject! as RenderParagraph)
+    ];
+
+int _lineCount(RenderParagraph paragraph) {
+  var lines = 0;
+  var bottom = 0.0;
+  for (final box in paragraph.getBoxesForSelection(TextSelection(
+      baseOffset: 0, extentOffset: paragraph.text.toPlainText().length))) {
+    // Letters of different sizes in one line overlap.
+    if (lines == 0 || box.top > bottom - 5) {
+      lines++;
+      bottom = box.bottom;
+    }
+  }
+  return lines;
+}
+
+void _expectOneLine(WidgetTester tester, Finder finder) {
+  final lines = _lines(tester, finder);
+  expect(lines, isNotEmpty);
+  expect(lines, everyElement(1), reason: 'lines of $finder');
+}
+
+/// Expects room for a word at least, and no more than two lines.
+void _expectName(WidgetTester tester, Finder finder, Object where) {
+  final name = tester.renderObject<RenderParagraph>(find.descendant(
+      of: finder, matching: find.byType(RichText), matchRoot: true));
+  expect(name.constraints.maxWidth, greaterThanOrEqualTo(80),
+      reason: 'width of $finder: $where');
+  expect(_lines(tester, finder).single, lessThanOrEqualTo(2),
+      reason: 'lines of $finder: $where');
+}
+
+/// Expects that nothing of what is in the field of [finder] is cut off.
+void _expectWholeField(WidgetTester tester, Finder finder) {
+  final field = tester.state<EditableTextState>(
+      find.descendant(of: finder, matching: find.byType(EditableText)));
+  expect(field.renderEditable.maxScrollExtent, 0,
+      reason: 'hidden part of "${field.textEditingValue.text}"');
 }
 
 /// Saves contacts through the API, before the app opens.
@@ -207,6 +262,13 @@ Future<List<Split>> _savedSplits(int id, List<Contact> contacts) async {
   return [
     for (final c in contacts) splits.singleWhere((s) => s.contactId == c.id)
   ];
+}
+
+/// When [contact] has paid back. The app itself does not show it.
+Future<String?> _paidAt(int id, Contact contact) async {
+  final splits =
+      await sl<ApiClient>().get<List<dynamic>>('$_splitsOfExpense$id');
+  return splits.singleWhere((s) => s['contactId'] == contact.id)['settledAt'];
 }
 
 /// Opens the form from Home. It loads the transaction again after it opens.
@@ -509,6 +571,36 @@ void splitScenarios() {
       expect(after.map((s) => s.isSettled), [0, 0]);
     });
 
+    testWidgets('stays by weight when somebody who has paid back owes the same',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      final paidAt = await _paidAt(expense.id!, contacts.first);
+      expect(paidAt, isNotNull);
+      await bootToHome(tester);
+
+      // You take two parts of a higher total, so the others still owe 30.
+      await _open(tester, expense.name);
+      await _enterTotal(tester, '12000');
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      expect(_shownAmounts(tester), ['60.00', '30.00', '30.00']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.weight, s.totalWeight, s.isSettled)),
+          [(30, 1, 4, 1), (30, 1, 4, 0)]);
+      expect(await _paidAt(expense.id!, contacts.first), paidAt);
+
+      await _open(tester, expense.name);
+      expect(_shownMode(tester), SplitMode.weight);
+      expect(_texts(tester), ['2', '1', '1']);
+    });
+
     testWidgets('comes back with the expense from the recycle bin',
         (WidgetTester tester) async {
       _usePhoneViewport(tester);
@@ -684,6 +776,74 @@ void splitScenarios() {
                 .amount,
             amount);
       }
+    });
+
+    testWidgets('can be read on a narrow phone with long names and high amounts',
+        (WidgetTester tester) async {
+      _useNarrowViewport(tester);
+      final contacts = await _createContacts(
+          ['Asha', 'Bina', 'Venkatanarasimharajuvaripeta Krishnamurthy']);
+      final expense =
+          await _createExpense(98765432.40, [], []);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _addToSplit(tester, contacts);
+      for (final mode in SplitMode.values) {
+        await _choose(tester, mode);
+        if (mode == SplitMode.amount) {
+          final below = tester.getTopLeft(_field(3));
+          await _enter(tester, 1, '1');
+          expect(_locked(tester), [1]);
+          expect(tester.getTopLeft(_field(3)).dy, below.dy);
+
+          // With a lock, there is even less room. The layout may change while
+          // somebody is typing, but must not take the keyboard away.
+          await _enter(tester, 0, '1');
+          await _enter(tester, 3, '1');
+          await _enter(tester, 3, '24691358.10');
+          final typingIn = find.descendant(
+              of: _field(3), matching: find.byType(EditableText));
+          expect(tester.widget<EditableText>(typingIn).focusNode.hasFocus, true);
+          expect(_locked(tester), [0, 1, 3]);
+        }
+        final inForm = find.byType(SplitManagerSection);
+        for (final name in ['You', ...contacts.map((c) => c.name)]) {
+          _expectName(tester,
+              find.descendant(of: inForm, matching: find.text(name)), mode);
+        }
+        _expectWholeField(tester, find.byKey(const Key('add_amount_field')));
+        for (var i = 0; i < _texts(tester).length; i++) {
+          _expectWholeField(tester, _field(i));
+        }
+        if (mode != SplitMode.amount) {
+          final amounts = find.descendant(
+              of: inForm, matching: find.text('INR 24691358.10'));
+          expect(amounts, findsNWidgets(4));
+          _expectOneLine(tester, amounts);
+        }
+      }
+      await _save(tester);
+
+      await tester.tap(find.byTooltip('Splits'));
+      final row = find.widgetWithText(ListTile, contacts.last.name);
+      await waitFor(tester, row);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      _expectName(tester, find.text(contacts.last.name), 'Splits page');
+      _expectOneLine(tester,
+          find.descendant(of: row, matching: find.byType(AmountText)));
+
+      await tester.tap(row);
+      await waitFor(tester, find.textContaining('Total Amount Due'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      final amounts = find.textContaining('2.47 crore');
+      expect(amounts, findsNWidgets(2));
+      _expectOneLine(tester, amounts);
+      _expectName(tester, find.text(expense.name), 'page of the contact');
+      final label = find.textContaining('Total Amount Due');
+      _expectOneLine(tester, label);
+      expect(tester.getTopRight(label).dx,
+          lessThanOrEqualTo(tester.getTopLeft(amounts.last).dx));
     });
   });
 
@@ -1081,6 +1241,32 @@ void splitScenarios() {
       final after = await _savedSplits(expense.id!, contacts);
       expect(after.map((s) => s.amount), [30, 50]);
       expect(after.map((s) => s.isSettled), [1, 0]);
+    });
+
+    testWidgets('can open the history and leave it before it has loaded',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      await _createContacts([]);
+      final expense = await _createExpense(90, [], []);
+      await bootToHome(tester);
+      await _open(tester, expense.name);
+
+      for (final fails in [false, true]) {
+        _intercept = (request) async {
+          if (!request.path.endsWith('/history')) return;
+          await Future.delayed(const Duration(seconds: 2));
+          if (fails) request.baseUrl = _deadServer;
+        };
+        await tester.tap(find.byTooltip('History'));
+        final page = find.byType(TransactionHistoryPage);
+        await waitFor(tester, page);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        await tester.pageBack();
+        // The answer arrives after the page is gone.
+        await pumpFor(tester, const Duration(seconds: 4));
+        expect(page, findsNothing);
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('says whose amount a lock belongs to',

@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **id** | **str** |  | [optional] 
 **name** | **str** |  | [optional] 
-**phone_no** | **str** |  | 
+**phone_no** | **str** |  | [optional] 
 **email** | **str** |  | [optional] 
 **profile_pic** | **str** |  | [optional] 
 **global_id** | **str** |  | [optional] 
@@ -17,8 +17,8 @@ Name | Type | Description | Notes
 **created_at** | **datetime** |  | [optional] 
 **updated_at** | **datetime** |  | [optional] 
 **secondary_currencies** | [**List[UserCurrency]**](UserCurrency.md) |  | [optional] 
-**shadow** | **bool** |  | [optional] 
 **admin** | **bool** |  | [optional] 
+**shadow** | **bool** |  | [optional] 
 
 ## Example
 

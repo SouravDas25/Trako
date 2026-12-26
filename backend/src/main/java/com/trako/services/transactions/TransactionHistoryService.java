@@ -349,8 +349,11 @@ public class TransactionHistoryService {
                     snapshot.linkedTransactionId()
             );
         }
-        // Null if they are not known, like in snapshots from before splits were recorded.
-        if (snapshot.splits() != null) {
+        if (snapshot.linkedTransactionId() != null) {
+            // Nobody owes anything for a transfer, but older snapshots can still have splits.
+            applySplits(userId, snapshot.id(), List.of());
+        } else if (snapshot.splits() != null) {
+            // Null if they are not known, like in snapshots from before splits were recorded.
             applySplits(userId, snapshot.id(), snapshot.splits());
         }
     }

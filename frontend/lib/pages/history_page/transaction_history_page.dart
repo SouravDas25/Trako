@@ -88,6 +88,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
       if (widget.isGlobal) {
         final result = await _repository.getAllHistory(
             operation: _filter, page: 0, size: _pageSize);
+        if (!mounted) return;
         setState(() {
           _entries = result.entries;
           _page = result.page;
@@ -96,6 +97,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
         });
       } else {
         final list = await _repository.getHistory(widget.transactionId!, operation: _filter);
+        if (!mounted) return;
         setState(() {
           _entries = list;
           _hasNext = false;
@@ -103,8 +105,8 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
         });
       }
     } catch (e) {
-      setState(() => _isLoading = false);
       if (!mounted) return;
+      setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to load history: ${ErrorUtil.message(e)}')),
       );
@@ -118,6 +120,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
     try {
       final result = await _repository.getAllHistory(
           operation: _filter, page: _page + 1, size: _pageSize);
+      if (!mounted) return;
       setState(() {
         _entries = [..._entries, ...result.entries];
         _page = result.page;
@@ -125,8 +128,8 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
         _isLoadingMore = false;
       });
     } catch (e) {
-      setState(() => _isLoadingMore = false);
       if (!mounted) return;
+      setState(() => _isLoadingMore = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to load more: ${ErrorUtil.message(e)}')),
       );

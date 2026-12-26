@@ -55,49 +55,52 @@ class AmountInputSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              if (availableCurrencies.isNotEmpty)
-                AppInlineDropdown<String>(
-                  value: availableCurrencies.contains(selectedCurrency)
-                      ? selectedCurrency
-                      : availableCurrencies.first,
-                  items: availableCurrencies,
-                  labelBuilder: (currency) => currency,
-                  onChanged: onCurrencyChanged,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: typeColor,
+          // A high amount gets smaller instead of leaving the screen.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                if (availableCurrencies.isNotEmpty)
+                  AppInlineDropdown<String>(
+                    value: availableCurrencies.contains(selectedCurrency)
+                        ? selectedCurrency
+                        : availableCurrencies.first,
+                    items: availableCurrencies,
+                    labelBuilder: (currency) => currency,
+                    onChanged: onCurrencyChanged,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: typeColor,
+                    ),
+                    iconColor: typeColor,
                   ),
-                  iconColor: typeColor,
+                const SizedBox(width: 6),
+                IntrinsicWidth(
+                  child: TextField(
+                    key: const Key('add_amount_field'),
+                    controller: amountController,
+                    keyboardType:
+                        TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      color: typeColor,
+                      height: 1.0,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: "0.00",
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      isDense: true,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              const SizedBox(width: 6),
-              IntrinsicWidth(
-                child: TextField(
-                  key: const Key('add_amount_field'),
-                  controller: amountController,
-                  keyboardType:
-                      TextInputType.numberWithOptions(decimal: true),
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: typeColor,
-                    height: 1.0,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: "0.00",
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                    isDense: true,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (selectedCurrency != baseCurrency) ...[
             const SizedBox(height: 10),
