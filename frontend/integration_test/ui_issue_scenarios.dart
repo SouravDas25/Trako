@@ -133,7 +133,12 @@ Future<void> _chooseKind(WidgetTester tester, String kind) async {
 Future<List<String>> _offeredCategories(
     WidgetTester tester, String kind) async {
   await _chooseKind(tester, kind);
-  await tester.tap(_categoryPicker);
+  return _optionsOf(tester, _categoryPicker);
+}
+
+/// What can be chosen in the sheet that [picker] opens.
+Future<List<String>> _optionsOf(WidgetTester tester, Finder picker) async {
+  await tester.tap(picker);
   final options = find.descendant(
       of: find.byType(BottomSheet), matching: find.byType(ListTile));
   await waitFor(tester, options);
@@ -951,6 +956,20 @@ void uiIssueScenarios() {
         await tester.tap(find.text('Categories'));
         await waitFor(tester, find.text('TRAVEL'));
         expect(find.text('TRANSFER'), findsNothing);
+      });
+
+      testWidgets('in the filters of Analytics, which leaves transfers out',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await bootToHome(tester);
+        await _openTab(tester, 'Analytics');
+        await waitFor(tester, find.byType(LineChart));
+        await tester.tap(find.text('Filters'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+
+        final offered = await _optionsOf(tester, find.text('All Categories'));
+        expect(offered, contains('TRAVEL'));
+        expect(offered, isNot(contains('TRANSFER')));
       });
 
       testWidgets('on Budget, unless there is money in it',
