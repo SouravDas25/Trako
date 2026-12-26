@@ -771,6 +771,30 @@ void uiIssueScenarios() {
       expect(find.byType(YearlySummaryView), findsOneWidget);
     });
 
+    testWidgets('the ring in Stats rounds like the list below it',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await _createExpense(100);
+      // 44.7% of all expenses, together with the new one.
+      final others = await TransactionController.getCurrentMonthExpense();
+      final description = await _createExpense(
+          (others * 0.447 / 0.553 * 100).round() / 100,
+          category: 'HEALTH');
+      final expense = await _savedTransaction(description);
+      // Otherwise the next run would find another share.
+      addTearDown(() => sl<TransactionRepository>().deleteById(expense.id!));
+      await bootToHome(tester);
+      await _openTab(tester, 'Stats');
+      await waitFor(tester, find.byType(PieChart));
+
+      expect(
+          find.descendant(
+              of: find.byType(StatsCategoryList), matching: find.text('44.7%')),
+          findsOneWidget);
+      final ring = tester.widget<PieChart>(find.byType(PieChart)).data;
+      expect(ring.sections.map((s) => s.title), contains('45%'));
+    });
+
     testWidgets('a tap on Active in the recurring form can be seen',
         (WidgetTester tester) async {
       useTallViewport(tester);
