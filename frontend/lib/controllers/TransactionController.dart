@@ -371,17 +371,9 @@ class TransactionController {
   }
 
   static Future<int> deleteById(int transactionId) async {
-    // Use backend repositories
-    final splitRepo = sl<SplitRepository>();
-    final txRepo = sl<TransactionRepository>();
-    // Remove splits first to mirror previous logic
-    final splits = await splitRepo.getByTransactionId(transactionId);
-    for (final s in splits) {
-      if (s.id != null) {
-        await splitRepo.delete(s.id!);
-      }
-    }
-    await txRepo.deleteById(transactionId);
+    // The backend deletes the splits as well. It restores them from the recycle
+    // bin only if they are still there when it deletes the transaction.
+    await sl<TransactionRepository>().deleteById(transactionId);
     return transactionId;
   }
 

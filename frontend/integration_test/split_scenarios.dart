@@ -472,6 +472,59 @@ void splitScenarios() {
       expect(after.map((s) => s.isSettled), [0, 0]);
     });
 
+    testWidgets('comes back with the expense from the recycle bin',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      final tile = find.widgetWithText(TransactionTile, expense.name);
+      await waitFor(tester, tile);
+      await tester.drag(tile, const Offset(-300, 0));
+      await pumpFor(tester, const Duration(milliseconds: 600));
+      await tester.tap(find.text('Delete'));
+      await waitFor(tester, find.byType(AlertDialog));
+      await pumpFor(tester, const Duration(milliseconds: 300));
+      await tester.tap(find.widgetWithText(TextButton, 'Yes'));
+      final end = DateTime.now().add(const Duration(seconds: 20));
+      while (tile.evaluate().isNotEmpty) {
+        if (DateTime.now().isAfter(end)) {
+          throw TestFailure('The expense is not deleted');
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Accounts'));
+      // The tab slides in.
+      await pumpFor(tester, const Duration(milliseconds: 800));
+      final account = find.text('Cash').hitTestable();
+      await waitFor(tester, account);
+      await tester.tap(account);
+      await waitFor(tester, find.byTooltip('Recycle bin'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.byTooltip('Recycle bin'));
+      final deleted = find.widgetWithText(ListTile, expense.name);
+      await waitFor(tester, deleted);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(
+          find.descendant(of: deleted, matching: find.text('Restore')));
+      await waitFor(tester, find.byType(AlertDialog));
+      await pumpFor(tester, const Duration(milliseconds: 300));
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('Restore')));
+      await waitFor(tester, find.text('Transaction restored'));
+
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => s.amount), [30, 30]);
+      expect(after.map((s) => s.weight), [1, 1]);
+      expect(after.map((s) => s.totalWeight), [3, 3]);
+      expect(after.map((s) => s.isSettled), [1, 0]);
+    });
+
     testWidgets('is typed in the currency of the expense',
         (WidgetTester tester) async {
       _usePhoneViewport(tester);
