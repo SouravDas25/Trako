@@ -420,6 +420,18 @@ class SmartAddItemController extends ChangeNotifier {
     }
   }
 
+  /// What [contact] owes in the base currency when they pay [share].
+  double _owedAmount(Contact contact, double share, double exchangeRate) {
+    final owed = share * exchangeRate;
+    final stored = _storedSplits[contact.id]?.amount;
+    if (stored == null) return owed;
+    // Typed amounts are rounded to a cent of the expense's currency. Whoever
+    // still pays the same there owes what is stored.
+    final isRounded = splitMode == SplitMode.amount || _isSettled(contact);
+    final isSame = (owed - stored).abs() < 0.005 * exchangeRate + 1e-6;
+    return isRounded && isSame ? stored : owed;
+  }
+
   /// The splits to save, in the base currency.
   List<Split> _buildSplits(double exchangeRate) {
     final shares = splitShares;
@@ -435,7 +447,7 @@ class SmartAddItemController extends ChangeNotifier {
         Split()
           ..contactId = contact.id
           ..contact = contact
-          ..amount = shares[i + 1] * exchangeRate
+          ..amount = _owedAmount(contact, shares[i + 1], exchangeRate)
           ..weight = hasWeights ? weights[i + 1] : null
           ..totalWeight = hasWeights ? weights.reduce((a, b) => a + b) : null
     ];

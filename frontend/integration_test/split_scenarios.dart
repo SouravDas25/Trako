@@ -675,6 +675,57 @@ void splitScenarios() {
 
     tearDown(() => _intercept = _untouched);
 
+    testWidgets('keeps who has paid back in a foreign currency',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      const share = 100 * 80 / 3;
+      final expense = await _createExpense(100, contacts, [share, share],
+          weight: 1, totalWeight: 3, currency: 'USD', exchangeRate: 80);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      await _open(tester, expense.name);
+      await _choose(tester, SplitMode.amount);
+      expect(_locked(tester), [1]);
+      await _enter(tester, 2, '40');
+      expect(_texts(tester), ['26.67', '33.33', '40']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.isSettled)),
+          [(before.first.amount, 1), (3200, 0)]);
+    });
+
+    testWidgets('keeps amounts that are no whole cents in a foreign currency',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(100, contacts, [2000, 3000],
+          currency: 'USD', exchangeRate: 83.5);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      await bootToHome(tester);
+
+      // Only the description changes.
+      await _open(tester, expense.name);
+      expect(_texts(tester), ['40.12', '23.95', '35.93']);
+      final description = '${expense.name} edited';
+      await _tapAndEnter(tester, _descriptionField, description);
+      await _save(tester);
+      var after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.isSettled)), [(2000, 1), (3000, 0)]);
+
+      // Another amount is another debt.
+      await _open(tester, description);
+      await _enter(tester, 1, '23.96');
+      await _save(tester);
+      after = await _savedSplits(expense.id!, contacts);
+      expect(after.first.amount, closeTo(23.96 * 83.5, 0.001));
+      expect(after.map((s) => s.isSettled), [0, 0]);
+    });
+
     testWidgets('knows who has paid back after a failed save',
         (WidgetTester tester) async {
       _usePhoneViewport(tester);
