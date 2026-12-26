@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -370,6 +371,94 @@ public class SplitHttpIntegrationTest {
         assertThat(restored.get(NO_CONTACT).path("amount").asDouble()).isEqualTo(100);
     }
 
+    // -------------------------------------------------------------- transfers
+
+    @ParameterizedTest(name = "type {0}")
+    @ValueSource(ints = {1, 2})
+    void turningATransferIntoAnExpenseOrIncome_takesOverAllFields(int type) throws Exception {
+        long bank = createBank();
+        long transfer = createTransfer(bank, "INR", 100, 1);
+        long incoming = get("/api/transactions/" + transfer).path("linkedTransactionId").asLong();
+        String date = LocalDate.now().minusDays(40) + "T08:30:00";
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me, Map.of(
+                "transactionType", type,
+                "name", "Trip",
+                "comments", "With Asha",
+                "date", date + ".000",
+                "accountId", bank,
+                "categoryId", categoryId,
+                "originalCurrency", "USD",
+                "originalAmount", 50,
+                "exchangeRate", 80));
+
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode converted = get("/api/transactions/" + transfer);
+        assertThat(converted.path("transactionType").asInt()).isEqualTo(type);
+        assertThat(converted.path("name").asText()).isEqualTo("Trip");
+        assertThat(converted.path("comments").asText()).isEqualTo("With Asha");
+        assertThat(converted.path("date").asText()).startsWith(date);
+        assertThat(converted.path("accountId").asLong()).isEqualTo(bank);
+        assertThat(converted.path("categoryId").asLong()).isEqualTo(categoryId);
+        assertThat(converted.path("originalCurrency").asText()).isEqualTo("USD");
+        assertThat(converted.path("originalAmount").asDouble()).isEqualTo(50);
+        assertThat(converted.path("exchangeRate").asDouble()).isEqualTo(80);
+        assertThat(converted.path("amount").asDouble()).isEqualTo(4000);
+        assertThat(converted.path("isCountable").asInt()).isEqualTo(1);
+        assertThat(converted.path("linkedTransactionId").isNull()).isTrue();
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + incoming, me, null).status()).isEqualTo(404);
+    }
+
+    @Test
+    void turningATransferIntoAnExpense_keepsWhatTheRequestDoesNotHave() throws Exception {
+        long transfer = createTransfer(createBank(), "USD", 50, 80);
+        JsonNode before = get("/api/transactions/" + transfer);
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me,
+                Map.of("transactionType", 1, "categoryId", categoryId, "originalAmount", 60));
+
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode converted = get("/api/transactions/" + transfer);
+        assertThat(converted.path("amount").asDouble()).isEqualTo(4800);
+        for (String field : List.of("name", "comments", "date", "accountId", "originalCurrency", "exchangeRate")) {
+            assertThat(converted.path(field)).as(field).isEqualTo(before.path(field));
+        }
+    }
+
+    /**
+     * As in any other update of an expense: a rate belongs to its currency.
+     */
+    @Test
+    void turningATransferIntoAnExpense_looksUpTheRateOfANewCurrency() throws Exception {
+        long transfer = createTransfer(createBank(), "USD", 50, 80);
+
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + transfer, me,
+                Map.of("transactionType", 1, "categoryId", categoryId, "originalCurrency", "INR"));
+
+        assertThat(reply.status()).isEqualTo(200);
+        assertThat(get("/api/transactions/" + transfer).path("exchangeRate").asDouble()).isEqualTo(1);
+    }
+
+    @Test
+    void turningATransferIntoAnExpense_checksTheFields() throws Exception {
+        long transfer = createTransfer(createBank(), "INR", 100, 1);
+        JsonNode before = get("/api/transactions/" + transfer);
+        Person stranger = createPerson();
+        long theirAccount = call(HttpMethod.POST, "/api/accounts", stranger, Map.of("name", "Theirs", "currency", "INR"))
+                .result().path("id").asLong();
+        long theirCategory = call(HttpMethod.POST, "/api/categories", stranger, Map.of("name", "Theirs", "categoryType", "EXPENSE"))
+                .result().path("id").asLong();
+
+        assertThat(convert(transfer, "accountId", theirAccount).status()).isEqualTo(401);
+        assertThat(convert(transfer, "categoryId", theirCategory).status()).isEqualTo(401);
+        assertThat(convert(transfer, "originalAmount", 0).status()).isEqualTo(400);
+        assertThat(convert(transfer, "exchangeRate", -1).status()).isEqualTo(400);
+
+        assertThat(get("/api/transactions/" + transfer)).isEqualTo(before);
+        long incoming = before.path("linkedTransactionId").asLong();
+        assertThat(get("/api/transactions/" + incoming).path("linkedTransactionId").asLong()).isEqualTo(transfer);
+    }
+
     // --------------------------------------------------------------- refusing
 
     @ParameterizedTest(name = "amount {0}, weight {1} of {2}")
@@ -517,6 +606,35 @@ public class SplitHttpIntegrationTest {
 
     private long createSplit(long contactId, double amount, Double weight, Double totalWeight) throws Exception {
         return create("/api/splits", split(dinner, contactId, amount, weight, totalWeight));
+    }
+
+    private long createBank() throws Exception {
+        return create("/api/accounts", Map.of("name", "Bank", "currency", "INR"));
+    }
+
+    /**
+     * @return the outgoing one of its two transactions
+     */
+    private long createTransfer(long toAccountId, String currency, double amount, double exchangeRate) throws Exception {
+        return create("/api/transactions", Map.of(
+                "transactionType", 3,
+                "name", "To the bank",
+                "comments", "Savings",
+                "date", LocalDate.now() + "T12:00:00.000",
+                "accountId", accountId,
+                "toAccountId", toAccountId,
+                "originalCurrency", currency,
+                "originalAmount", amount,
+                "exchangeRate", exchangeRate));
+    }
+
+    /**
+     * Turns a transfer into an expense with one {@code field} that is not as it should be.
+     */
+    private Reply convert(long transfer, String field, Object value) throws Exception {
+        Map<String, Object> request = new HashMap<>(expense("Trip", 100));
+        request.put(field, value);
+        return call(HttpMethod.PUT, "/api/transactions/" + transfer, me, request);
     }
 
     private void deleteSplit(long id) throws Exception {

@@ -38,6 +38,12 @@ public class TransferConversionService {
     @Autowired
     private TransferService transferService;
 
+    @Autowired
+    private CreditTransactionService creditTransactionService;
+
+    @Autowired
+    private DebitTransactionService debitTransactionService;
+
     /**
      * Converts a regular transaction to a transfer by:
      * 1. Updating the existing transaction to be a DEBIT with TRANSFER category
@@ -110,7 +116,7 @@ public class TransferConversionService {
     /**
      * Converts a transfer transaction back to a regular transaction by:
      * 1. Removing the linked transaction
-     * 2. Updating the existing transaction with the new category and type
+     * 2. Updating the existing transaction like any other regular transaction
      * 3. Setting isCountable back to 1
      *
      * @param userId        the authenticated user id
@@ -130,20 +136,11 @@ public class TransferConversionService {
         Long linkedId = existing.getLinkedTransactionId();
 
         existing.setLinkedTransactionId(null);
-        existing.setCategoryId(request.categoryId());
-
-        if (request.transactionType() == TransactionType.CREDIT) {
-            existing.setTransactionType(TransactionDbType.CREDIT);
-        } else {
-            existing.setTransactionType(TransactionDbType.DEBIT);
-        }
-
-        if (request.name() != null) {
-            existing.setName(request.name());
-        }
         existing.setIsCountable(1); // Converting back to regular transaction
 
-        Transaction saved = saveTransaction(userId, existing);
+        Transaction saved = request.transactionType() == TransactionType.CREDIT
+                ? creditTransactionService.updateCreditTransaction(userId, existing, request)
+                : debitTransactionService.updateDebitTransaction(userId, existing, request);
         deleteTransaction(userId, linkedId);
 
         return saved;

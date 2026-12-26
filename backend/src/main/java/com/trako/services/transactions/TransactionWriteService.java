@@ -142,6 +142,7 @@ public class TransactionWriteService {
         } else if (isExistingTransfer) {
             // Transfer → Regular (DEBIT or CREDIT)
             validationService.validateConvertToTransaction(request, existing);
+            validationService.validateUpdateTransaction(request);
             return transferConversionService.convertTransferToRegular(userId, id, request);
         } else if (requestedType == TransactionType.TRANSFER) {
             // Regular → Transfer
