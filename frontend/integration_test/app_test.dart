@@ -3,9 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/transaction_list_widget.dart';
+import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/main.dart' as app;
+import 'package:tracko/models/transaction.dart';
+import 'package:tracko/pages/smart_add_item/components/transaction_details_form.dart';
+import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
+import 'package:tracko/services/auth_service.dart';
 
 import 'external_login_scenarios.dart';
 import 'split_scenarios.dart';
@@ -219,6 +224,66 @@ void main() {
       // Looks for a tile, because the closing form shows the description too.
       await waitFor(tester, find.widgetWithText(TransactionTile, description),
           timeout: const Duration(seconds: 10));
+    });
+
+    testWidgets('edits a transfer and keeps both of its accounts',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await sl<AuthService>()
+          .signInBasic(username: seedEmail, password: seedPassword);
+      final accounts = sl<AccountRepository>();
+      final transactions = sl<TransactionRepository>();
+      final cash = (await accounts.getAllAccounts())
+          .firstWhere((a) => a.name == 'Cash');
+      final id = DateTime.now().millisecondsSinceEpoch;
+      final bank = await accounts.createAccount('E2E Bank $id', cash.currency);
+      final transfer = await transactions.create(Transaction.defaultObject()
+        ..transactionType = TransactionType.TRANSFER
+        ..name = 'E2E Transfer $id'
+        ..accountId = cash.id!
+        ..fromAccountId = cash.id
+        ..toAccountId = bank.id
+        ..originalCurrency = cash.currency
+        ..originalAmount = 10
+        ..exchangeRate = 1);
+      // Other tests expect "Cash" to be the only account.
+      addTearDown(() async {
+        await transactions.deleteById(transfer.id!);
+        await accounts.deleteAccount(bank.id!);
+      });
+      await bootToHome(tester);
+
+      final tile = find.widgetWithText(TransactionTile, transfer.name);
+      await waitFor(tester, tile);
+      await tester.tap(tile);
+      // Both names are there once the form has loaded.
+      final form = find.byType(TransactionDetailsForm);
+      await waitFor(tester,
+          find.descendant(of: form, matching: find.text(bank.name)));
+      expect(find.descendant(of: form, matching: find.text('Cash')),
+          findsOneWidget);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+
+      // The field reads the last two digits as decimals: 25.00.
+      final amount = find.byKey(const Key('add_amount_field'));
+      await tester.tap(amount);
+      await tester.pump();
+      await tester.enterText(amount, '2500');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('add_save_button')));
+      final end = DateTime.now().add(const Duration(seconds: 20));
+      while (form.evaluate().isNotEmpty) {
+        if (DateTime.now().isAfter(end)) {
+          throw TestFailure('The form is still open');
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      final outgoing = await transactions.getById(transfer.id!);
+      final incoming =
+          await transactions.getById(outgoing.linkedTransactionId!);
+      expect([outgoing.accountId, incoming.accountId], [cash.id, bank.id]);
+      expect([outgoing.originalAmount, incoming.originalAmount], [25, 25]);
     });
   });
 
