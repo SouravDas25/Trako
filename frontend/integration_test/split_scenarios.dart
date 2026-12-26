@@ -10,6 +10,7 @@ import 'package:tracko/di/di.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
+import 'package:tracko/pages/history_page/transaction_history_page.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/smart_add_item/components/split_manager_section.dart';
 import 'package:tracko/pages/split_page/SplitPage.dart';
@@ -1240,6 +1241,32 @@ void splitScenarios() {
       final after = await _savedSplits(expense.id!, contacts);
       expect(after.map((s) => s.amount), [30, 50]);
       expect(after.map((s) => s.isSettled), [1, 0]);
+    });
+
+    testWidgets('can open the history and leave it before it has loaded',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      await _createContacts([]);
+      final expense = await _createExpense(90, [], []);
+      await bootToHome(tester);
+      await _open(tester, expense.name);
+
+      for (final fails in [false, true]) {
+        _intercept = (request) async {
+          if (!request.path.endsWith('/history')) return;
+          await Future.delayed(const Duration(seconds: 2));
+          if (fails) request.baseUrl = _deadServer;
+        };
+        await tester.tap(find.byTooltip('History'));
+        final page = find.byType(TransactionHistoryPage);
+        await waitFor(tester, page);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        await tester.pageBack();
+        // The answer arrives after the page is gone.
+        await pumpFor(tester, const Duration(seconds: 4));
+        expect(page, findsNothing);
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('says whose amount a lock belongs to',
