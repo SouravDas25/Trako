@@ -100,12 +100,6 @@ setup.cfg
 setup.py
 test-requirements.txt
 test/__init__.py
-test/test_auth_config200_response.py
-test/test_auth_config_response.py
-test/test_external_auth_server.py
-test/test_link_identity200_response.py
-test/test_transaction_field_change_dto.py
-test/test_user_identity_request.py
 tox.ini
 tracko_sdk/__init__.py
 tracko_sdk/api/__init__.py

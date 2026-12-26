@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **original_amount** | **float** |  | 
 **exchange_rate** | **float** |  | [optional] 
 **account_id** | **int** |  | 
-**category_id** | **int** |  | 
+**category_id** | **int** |  | [optional] 
 **to_account_id** | **int** |  | [optional] 
 **transaction_type** | **str** |  | 
 **frequency** | **str** |  | 
