@@ -5,7 +5,9 @@ import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/month_picker_dialog.dart';
+import 'package:tracko/models/budget_category.dart';
 import 'package:tracko/models/budget_response.dart';
+import 'package:tracko/models/category.dart';
 import 'package:tracko/pages/budget_page/widgets/allocation_dialog.dart';
 import 'package:tracko/pages/budget_page/widgets/budget_category_tile.dart';
 import 'package:tracko/services/budget_service.dart';
@@ -67,6 +69,15 @@ class _BudgetPageState extends State<BudgetPage> {
       }
     }
   }
+
+  /// The category for transfers is only there if it has money in it. Otherwise
+  /// the rows would not add up to the totals.
+  List<BudgetCategory> get _shownCategories => _budgetData!.categories
+      .where((c) =>
+          !Category.isForTransfers(c.categoryName) ||
+          c.allocatedAmount != 0 ||
+          c.actualSpent != 0)
+      .toList();
 
   Future<void> _selectMonth() async {
     final DateTime? picked = await showMonthPicker(
@@ -172,11 +183,11 @@ class _BudgetPageState extends State<BudgetPage> {
                   },
                   child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: _budgetData!.categories.length + 1,
+                    itemCount: _shownCategories.length + 1,
                     itemBuilder: (context, index) {
                       if (index == 0) return _buildSummaryCard();
 
-                      final category = _budgetData!.categories[index - 1];
+                      final category = _shownCategories[index - 1];
                       return BudgetCategoryTile(
                         category: category,
                         onTap: () => _showAllocationDialog(

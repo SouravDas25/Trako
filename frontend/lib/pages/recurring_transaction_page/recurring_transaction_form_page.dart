@@ -119,6 +119,7 @@ class _RecurringTransactionFormPageState
       setState(() {
         _accounts = accounts;
         _categories = categories;
+        _dropHiddenCategory();
 
         // Setup Currency
         _baseCurrency =
@@ -282,8 +283,18 @@ class _RecurringTransactionFormPageState
     }
   }
 
+  /// Lets go of a category that is not offered. It would be saved without being
+  /// shown. A transfer has one that is never shown.
+  void _dropHiddenCategory() {
+    if (_transactionType == TransactionType.TRANSFER) return;
+    if (!_filteredCategories.any((c) => c.id == _categoryId)) {
+      _categoryId = null;
+    }
+  }
+
   List<Category> get _filteredCategories {
     return _categories.where((c) {
+      if (Category.isForTransfers(c.name)) return false;
       if (_transactionType == TransactionType.CREDIT) {
         return c.categoryType == 'INCOME';
       }
@@ -329,12 +340,7 @@ class _RecurringTransactionFormPageState
                     _transactionType = val;
                     // Reset category if type changes and current category invalid
                     if (_transactionType != TransactionType.TRANSFER) {
-                      if (_categoryId != null) {
-                        // Check if current category is valid for new type
-                        final valid =
-                            _filteredCategories.any((c) => c.id == _categoryId);
-                        if (!valid) _categoryId = null;
-                      }
+                      _dropHiddenCategory();
                     } else {
                       _categoryId = null;
                     }

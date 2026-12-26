@@ -14,6 +14,9 @@ import 'package:tracko/config/api_config.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/main.dart' as app;
+import 'package:tracko/models/budget_allocation_request.dart';
+import 'package:tracko/models/category.dart';
+import 'package:tracko/models/recurring_transaction.dart';
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/pages/account_page/accounts_overview_page.dart';
 import 'package:tracko/pages/analytics_page/components/series_legend.dart';
@@ -21,6 +24,7 @@ import 'package:tracko/pages/budget_page/budget_page.dart';
 import 'package:tracko/pages/budget_page/widgets/budget_category_tile.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/search_page/search_page.dart';
+import 'package:tracko/pages/smart_add_item/components/transaction_type_selector.dart';
 import 'package:tracko/pages/stats_page/category_transactions_page.dart';
 import 'package:tracko/pages/stats_page/components/stats_category_list.dart';
 import 'package:tracko/pages/transaction_list_page/daily_transaction_view.dart';
@@ -28,10 +32,12 @@ import 'package:tracko/pages/transaction_list_page/monthly_summary_view.dart';
 import 'package:tracko/pages/transaction_list_page/yearly_summary_view.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/category_repository.dart';
+import 'package:tracko/repositories/recurring_transaction_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
 import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/api_client.dart';
 import 'package:tracko/services/auth_service.dart';
+import 'package:tracko/services/budget_service.dart';
 
 import 'app_test.dart';
 
@@ -64,17 +70,18 @@ Future<void> _waitUntil(
 }
 
 /// Saves an expense through the API, before the app opens.
-Future<String> _createExpense(double amount) async =>
-    (await _createExpenses(1, amount)).single;
+Future<String> _createExpense(double amount,
+        {String category = 'FOOD'}) async =>
+    (await _createExpenses(1, amount, categoryName: category)).single;
 
 /// Saves [count] expenses through the API, oldest first.
-Future<List<String>> _createExpenses(int count, double amount) async {
+Future<List<String>> _createExpenses(int count, double amount,
+    {String categoryName = 'FOOD'}) async {
   await sl<AuthService>()
       .signInBasic(username: seedEmail, password: seedPassword);
   final account = (await sl<AccountRepository>().getAllAccounts())
       .firstWhere((a) => a.name == 'Cash');
-  final category = (await sl<CategoryRepository>().getAll())
-      .firstWhere((c) => c.name == 'FOOD');
+  final category = await _categoryNamed(categoryName);
   final prefix = 'E2E Expense ${DateTime.now().microsecondsSinceEpoch}';
   final descriptions = <String>[];
   for (var i = 0; i < count; i++) {
@@ -92,6 +99,82 @@ Future<List<String>> _createExpenses(int count, double amount) async {
   return descriptions;
 }
 
+Future<Category> _categoryNamed(String name) async =>
+    (await sl<CategoryRepository>().getAll()).firstWhere((c) => c.name == name);
+
+/// What the backend has under [description] this month.
+Future<Transaction> _savedTransaction(String description) async {
+  final now = DateTime.now();
+  final all = await sl<TransactionRepository>()
+      .getAll(month: now.month, year: now.year);
+  return all.singleWhere((t) => t.name == description);
+}
+
+/// Makes the internal category for transfers one for [type]. The backend creates
+/// it for expenses, but the test user starts with one for incomes.
+Future<void> _setTransferCategoryType(String type) async {
+  await sl<AuthService>()
+      .signInBasic(username: seedEmail, password: seedPassword);
+  final category = await _categoryNamed('TRANSFER');
+  await sl<CategoryRepository>()
+      .update(category.id!, category.name, categoryType: type);
+}
+
+final Finder _categoryPicker = find.byKey(const Key('add_category_picker'));
+
+/// Makes the transaction in the open form an Expense, an Income or a Transfer.
+Future<void> _chooseKind(WidgetTester tester, String kind) async {
+  await tester.tap(find.descendant(
+      of: find.byType(TransactionTypeSelector), matching: find.text(kind)));
+  await tester.pump();
+}
+
+/// The categories that the open form offers for a transaction of [kind].
+Future<List<String>> _offeredCategories(
+    WidgetTester tester, String kind) async {
+  await _chooseKind(tester, kind);
+  await tester.tap(_categoryPicker);
+  final options = find.descendant(
+      of: find.byType(BottomSheet), matching: find.byType(ListTile));
+  await waitFor(tester, options);
+  await pumpFor(tester, const Duration(milliseconds: 700));
+  final names = tester
+      .widgetList<ListTile>(options)
+      .map((option) => (option.title! as Text).data!)
+      .toList();
+  await tester.tapAt(const Offset(5, 5));
+  await pumpFor(tester, const Duration(milliseconds: 400));
+  return names;
+}
+
+/// Waits until the form for a transaction has loaded.
+Future<void> _waitForForm(WidgetTester tester) async {
+  final save = find.byKey(const Key('add_save_button'));
+  await waitFor(tester, save);
+  await _waitUntil(
+      tester,
+      () async => tester.widget<ElevatedButton>(save).onPressed != null,
+      () => 'The form does not load');
+  await pumpFor(tester, const Duration(milliseconds: 500));
+}
+
+/// Expects the open form to have no category and to ask for one, and saves it
+/// with FOOD.
+Future<void> _saveAfterPickingFood(WidgetTester tester) async {
+  expect(find.descendant(of: _categoryPicker, matching: find.text('TRANSFER')),
+      findsNothing);
+  final save = find.byKey(const Key('add_save_button'));
+  await tester.tap(save);
+  await waitFor(tester, find.text('Category and Account has to be specified'));
+  // Lets the message close.
+  await pumpFor(tester, const Duration(seconds: 5));
+
+  await selectFromPicker(tester, const Key('add_category_picker'), 'FOOD');
+  await tester.tap(save);
+  await _waitUntil(tester, () async => save.evaluate().isEmpty,
+      () => 'The form is still open');
+}
+
 Future<void> _openRecurringTransactions(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Settings'));
   final entry = find.text('Recurring Transactions');
@@ -100,6 +183,40 @@ Future<void> _openRecurringTransactions(WidgetTester tester) async {
   await tester.tap(entry);
   await waitFor(tester, find.byType(FloatingActionButton));
   await pumpFor(tester, const Duration(milliseconds: 500));
+}
+
+/// Saves a recurring transaction of [type] in the category for transfers, and
+/// deletes it after the test. It is not due yet.
+Future<int> _createRecurring(int type) async {
+  final repo = sl<RecurringTransactionRepository>();
+  final account = (await sl<AccountRepository>().getAllAccounts())
+      .firstWhere((a) => a.name == 'Cash');
+  final start = DateTime.now().add(const Duration(days: 10));
+  final recurring = await repo.create(RecurringTransaction()
+    ..transactionType = type
+    ..name = 'E2E Recurring ${DateTime.now().microsecondsSinceEpoch}'
+    ..accountId = account.id!
+    ..toAccountId = type == TransactionType.TRANSFER ? account.id : null
+    ..categoryId = (await _categoryNamed('TRANSFER')).id!
+    ..startDate = start
+    ..nextRunDate = start
+    ..originalCurrency = account.currency
+    ..originalAmount = 10
+    ..exchangeRate = 1);
+  addTearDown(() => repo.delete(recurring.id!));
+  return recurring.id!;
+}
+
+/// Opens the form of a recurring transaction, and returns its Save button.
+Future<Finder> _openRecurring(WidgetTester tester, int id) async {
+  final name = (await sl<RecurringTransactionRepository>().getById(id)).name;
+  await _openRecurringTransactions(tester);
+  await waitFor(tester, find.text(name));
+  await tester.tap(find.text(name));
+  final save = find.widgetWithText(ElevatedButton, 'Save');
+  await waitFor(tester, save);
+  await pumpFor(tester, const Duration(milliseconds: 500));
+  return save;
 }
 
 final Finder _homeList = find.descendant(
@@ -668,6 +785,162 @@ void uiIssueScenarios() {
       await tester.tap(active);
       await pumpFor(tester, const Duration(milliseconds: 500));
       expect(tester.widget<SwitchListTile>(active).value, isFalse);
+    });
+
+    group('the internal category for transfers is hidden', () {
+      setUp(() => _setTransferCategoryType('EXPENSE'));
+      tearDown(() => _setTransferCategoryType('INCOME'));
+
+      testWidgets('in the form for an expense or an income',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await bootToHome(tester);
+        for (final (type, kind, other) in [
+          ('EXPENSE', 'Expense', 'TRAVEL'),
+          ('INCOME', 'Income', 'INCOME'),
+        ]) {
+          await _setTransferCategoryType(type);
+          await tester.tap(find.byKey(const Key('home_add_button')));
+          await _waitForForm(tester);
+          final offered = await _offeredCategories(tester, kind);
+          expect(offered, contains(other));
+          expect(offered, isNot(contains('TRANSFER')));
+          await tester.pageBack();
+          await pumpFor(tester, const Duration(milliseconds: 500));
+        }
+      });
+
+      testWidgets('so an expense that is in it needs another one',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        final description = await _createExpense(100, category: 'TRANSFER');
+        final expense = await _savedTransaction(description);
+        addTearDown(() => sl<TransactionRepository>().deleteById(expense.id!));
+        await bootToHome(tester);
+
+        await waitFor(tester, _tile(description));
+        await tester.tap(_tile(description));
+        await _waitForForm(tester);
+        await _saveAfterPickingFood(tester);
+        expect((await _savedTransaction(description)).categoryId,
+            (await _categoryNamed('FOOD')).id);
+      });
+
+      testWidgets('so a transfer that becomes an expense needs another one',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        final accounts = sl<AccountRepository>();
+        final transactions = sl<TransactionRepository>();
+        final cash = (await accounts.getAllAccounts())
+            .firstWhere((a) => a.name == 'Cash');
+        final id = DateTime.now().microsecondsSinceEpoch;
+        final bank =
+            await accounts.createAccount('E2E Bank $id', cash.currency);
+        final transfer = await transactions.create(Transaction.defaultObject()
+          ..transactionType = TransactionType.TRANSFER
+          ..name = 'E2E Transfer $id'
+          ..accountId = cash.id!
+          ..fromAccountId = cash.id
+          ..toAccountId = bank.id
+          ..originalCurrency = cash.currency
+          ..originalAmount = 10
+          ..exchangeRate = 1);
+        // Other tests expect "Cash" to be the only account.
+        addTearDown(() async {
+          await transactions.deleteById(transfer.id!);
+          await accounts.deleteAccount(bank.id!);
+        });
+        await bootToHome(tester);
+
+        await waitFor(tester, _tile(transfer.name));
+        await tester.tap(_tile(transfer.name));
+        await _waitForForm(tester);
+        await _chooseKind(tester, 'Expense');
+        await _saveAfterPickingFood(tester);
+        final saved = await transactions.getById(transfer.id!);
+        expect(saved.categoryId, (await _categoryNamed('FOOD')).id);
+        expect(saved.linkedTransactionId, isNull);
+      });
+
+      testWidgets('in the form for a recurring transaction',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        await bootToHome(tester);
+        await _openRecurringTransactions(tester);
+        for (final (type, kind, other) in [
+          ('EXPENSE', 'Expense', 'TRAVEL'),
+          ('INCOME', 'Income', 'INCOME'),
+        ]) {
+          await _setTransferCategoryType(type);
+          await tester.tap(find.byType(FloatingActionButton));
+          await waitFor(tester, _categoryPicker);
+          await pumpFor(tester, const Duration(milliseconds: 500));
+          final offered = await _offeredCategories(tester, kind);
+          expect(offered, contains(other));
+          expect(offered, isNot(contains('TRANSFER')));
+          await tester.pageBack();
+          await pumpFor(tester, const Duration(milliseconds: 500));
+        }
+      });
+
+      testWidgets('so a recurring transaction that is in it needs another one',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        final id = await _createRecurring(TransactionType.DEBIT);
+        await bootToHome(tester);
+
+        final save = await _openRecurring(tester, id);
+        await tester.tap(save);
+        await waitFor(tester, find.text('Please select a category'),
+            timeout: const Duration(seconds: 5));
+
+        await selectFromPicker(
+            tester, const Key('add_category_picker'), 'FOOD');
+        await tester.tap(save);
+        await _waitUntil(tester, () async => save.evaluate().isEmpty,
+            () => 'The form is still open');
+        final saved = await sl<RecurringTransactionRepository>().getById(id);
+        expect(saved.categoryId, (await _categoryNamed('FOOD')).id);
+      });
+
+      testWidgets('but a recurring transfer stays in it',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        final id = await _createRecurring(TransactionType.TRANSFER);
+        await bootToHome(tester);
+
+        final save = await _openRecurring(tester, id);
+        await tester.tap(save);
+        await _waitUntil(tester, () async => save.evaluate().isEmpty,
+            () => 'The form is still open');
+        final saved = await sl<RecurringTransactionRepository>().getById(id);
+        expect(saved.categoryId, (await _categoryNamed('TRANSFER')).id);
+      });
+
+      testWidgets('on Budget, unless there is money in it',
+          (WidgetTester tester) async {
+        useTallViewport(tester);
+        final now = DateTime.now();
+        final next = DateTime(now.year, now.month + 1);
+        await sl<BudgetService>().allocateFunds(BudgetAllocationRequest(
+            month: next.month,
+            year: next.year,
+            categoryId: (await _categoryNamed('TRANSFER')).id!,
+            amount: 50));
+        await bootToHome(tester);
+        await _openTab(tester, 'Budget');
+
+        Finder row(String name) =>
+            find.widgetWithText(BudgetCategoryTile, name);
+        await waitFor(tester, row('TRAVEL'));
+        expect(row('TRANSFER'), findsNothing);
+
+        // Otherwise the rows would not add up to the total.
+        await tester.tap(find.byTooltip('Next month'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        await waitFor(tester, row('TRAVEL'));
+        expect(row('TRANSFER'), findsOneWidget);
+      });
     });
 
     testWidgets('the login button is teal like the app, with readable text',
