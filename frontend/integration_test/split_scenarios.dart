@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/amount_text.dart';
@@ -1394,5 +1395,100 @@ void splitScenarios() {
       final [split] = await _savedSplits(expense.id!, [asha]);
       expect(split.isSettled, 1);
     });
+  });
+
+  group('On the page of a contact,', () {
+    _setUpIntercept();
+
+    /// Lets the second of the next changes fail, and with [andLoading] also
+    /// everything that is loaded after it.
+    void failAfterFirstChange({required bool andLoading}) {
+      var changes = 0;
+      _intercept = (request) async {
+        final isChange = request.method == 'PATCH';
+        if (isChange) changes++;
+        if (changes > 1 && (isChange || andLoading)) {
+          request.baseUrl = _deadServer;
+        }
+      };
+    }
+
+    /// Expects the page to show what the backend has: [settled] of the three
+    /// splits of [contact] are settled.
+    Future<void> expectSettled(
+        WidgetTester tester, Contact contact, int settled) async {
+      await waitFor(tester, find.text('Settled'),
+          timeout: const Duration(seconds: 10));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Settled'), findsNWidgets(settled));
+      expect(find.text('Pending'), findsNWidgets(3 - settled));
+
+      final unsettled =
+          await sl<SplitRepository>().getUnsettledByContactId(contact.id!);
+      expect(unsettled, hasLength(3 - settled));
+      final due = unsettled.fold(0.0, (sum, split) => sum + split.amount);
+      final total = find.widgetWithText(ListTile, 'Total Amount Due');
+      expect(
+          find.descendant(
+              of: total,
+              matching: due > 0
+                  ? find.text(CommonUtil.toCurrency(due))
+                  : find.byIcon(Icons.check)),
+          findsOneWidget);
+    }
+
+    Future<void> pressButton(WidgetTester tester, String label) =>
+        tester.tap(find.widgetWithText(ElevatedButton, label));
+
+    Future<void> chooseInMenu(WidgetTester tester, String label) async {
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await waitFor(tester, find.text(label));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate((w) => w is PopupMenuItem)));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+    }
+
+    for (final (where, choose, settle, unsettle) in [
+      ('buttons', pressButton, 'Settle', 'Unsettle'),
+      ('menu', chooseInMenu, 'Settle All', 'Unsettle All'),
+    ]) {
+      testWidgets('the $where show what got settled if a request fails',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final [asha] = await _createContacts(['Asha']);
+        for (final amount in [10.0, 20.0, 40.0]) {
+          await _createExpense(90, [asha], [amount]);
+        }
+        await bootToHome(tester);
+        await tester.tap(find.byTooltip('Splits'));
+        await tester.tap(await _scrollToContact(tester, asha));
+        await waitFor(tester, find.text('Pending'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+
+        final error = find.text(
+            'Could not reach the server. Please check your connection.');
+        failAfterFirstChange(andLoading: false);
+        await choose(tester, settle);
+        await waitFor(tester, error, timeout: const Duration(seconds: 10));
+        _intercept = _untouched;
+        await expectSettled(tester, asha, 1);
+        // Lets the message close.
+        await pumpFor(tester, const Duration(seconds: 5));
+
+        await choose(tester, settle);
+        await pumpFor(tester, const Duration(seconds: 2));
+        await expectSettled(tester, asha, 3);
+
+        failAfterFirstChange(andLoading: true);
+        await choose(tester, unsettle);
+        await waitFor(tester, error, timeout: const Duration(seconds: 10));
+        _intercept = _untouched;
+        await expectSettled(tester, asha, 2);
+        await pumpFor(tester, const Duration(seconds: 5));
+      });
+    }
   });
 }
