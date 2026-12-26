@@ -1,5 +1,6 @@
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ class _SelectBackendContactList
   @override
   void initState() {
     _repo = sl<ContactRepository>();
+    searchController.addListener(searchContact);
     super.initState();
   }
 
@@ -63,9 +65,12 @@ class _SelectBackendContactList
 
   @override
   asyncLoad() async {
-    await refreshContacts();
-    searchController.addListener(searchContact);
-    this.loadCompleteView();
+    try {
+      await refreshContacts();
+      this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
+    }
   }
 
   Future<void> refreshContacts() async {
@@ -186,6 +191,12 @@ class _SelectBackendContactList
 
   @override
   Widget fallbackWidget(BuildContext context) {
-    return Text("No Contacts Found");
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Select Contacts'),
+      ),
+      body: LoadErrorView(
+          message: 'Could not load your contacts.', onRetry: retryLoad),
+    );
   }
 }

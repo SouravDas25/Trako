@@ -192,6 +192,11 @@ Future<void> _removeFromSplit(WidgetTester tester, Contact contact) async {
 /// in the split already.
 Future<void> _pickContacts(WidgetTester tester, List<Contact> contacts) async {
   await tester.tap(find.widgetWithText(TextButton, 'Add'));
+  await _tickContacts(tester, contacts);
+}
+
+/// Does what [_pickContacts] does, on the page that is open already.
+Future<void> _tickContacts(WidgetTester tester, List<Contact> contacts) async {
   final search = find.widgetWithText(TextField, 'Search Contacts');
   await waitFor(tester, search);
   await pumpFor(tester, const Duration(milliseconds: 500));
@@ -296,6 +301,26 @@ Future<void> _openFromSearch(WidgetTester tester, String description) async {
   await pumpFor(tester, const Duration(milliseconds: 500));
 }
 
+/// The row of [contact] on the Splits page, once it is in view.
+Future<Finder> _scrollToContact(WidgetTester tester, Contact contact) async {
+  final row = find.widgetWithText(ListTile, contact.name);
+  final end = DateTime.now().add(const Duration(seconds: 20));
+  while (row.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      throw TestFailure('${contact.name} is not on the Splits page');
+    }
+    final list = find
+        .descendant(
+            of: find.byType(SplitPage), matching: find.byType(Scrollable))
+        .hitTestable();
+    if (list.evaluate().isNotEmpty) {
+      await tester.drag(list, const Offset(0, -300));
+    }
+    await pumpFor(tester, const Duration(milliseconds: 300));
+  }
+  return row;
+}
+
 Future<void> _save(WidgetTester tester) async {
   final end = DateTime.now().add(const Duration(seconds: 20));
   while (tester.widget<ElevatedButton>(_saveButton).onPressed == null) {
@@ -307,6 +332,21 @@ Future<void> _save(WidgetTester tester) async {
     if (DateTime.now().isAfter(end)) throw TestFailure('The form is still open');
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// Sends the app's requests through [_intercept] in the tests of a group.
+void _setUpIntercept() {
+  final interceptor = InterceptorsWrapper(onRequest: (request, handler) async {
+    await _intercept(request);
+    handler.next(request);
+  });
+
+  setUpAll(() async {
+    await setupDI();
+    sl<ApiClient>().dio.interceptors.insert(0, interceptor);
+  });
+  tearDown(() => _intercept = _untouched);
+  tearDownAll(() => sl<ApiClient>().dio.interceptors.remove(interceptor));
 }
 
 /// Splitting an expense by weight, and by amounts that are typed in.
@@ -753,21 +793,7 @@ void splitScenarios() {
         (contacts[0], 50 + 12.5),
         (contacts[1], 25.0),
       ]) {
-        final row = find.widgetWithText(ListTile, contact.name);
-        final end = DateTime.now().add(const Duration(seconds: 20));
-        while (row.evaluate().isEmpty) {
-          if (DateTime.now().isAfter(end)) {
-            throw TestFailure('${contact.name} is not on the Splits page');
-          }
-          final list = find
-              .descendant(
-                  of: find.byType(SplitPage), matching: find.byType(Scrollable))
-              .hitTestable();
-          if (list.evaluate().isNotEmpty) {
-            await tester.drag(list, const Offset(0, -300));
-          }
-          await pumpFor(tester, const Duration(milliseconds: 300));
-        }
+        final row = await _scrollToContact(tester, contact);
         expect(
             tester
                 .widget<AmountText>(find.descendant(
@@ -866,18 +892,7 @@ void splitScenarios() {
   });
 
   group('The form of a split expense', () {
-    setUpAll(() async {
-      await setupDI();
-      sl<ApiClient>().dio.interceptors.insert(
-        0,
-        InterceptorsWrapper(onRequest: (request, handler) async {
-          await _intercept(request);
-          handler.next(request);
-        }),
-      );
-    });
-
-    tearDown(() => _intercept = _untouched);
+    _setUpIntercept();
 
     /// Lets the stored splits arrive [after] everything else.
     void delaySplits(Duration after) =>
@@ -1274,6 +1289,83 @@ void splitScenarios() {
       expect(tester.widget<IconButton>(_lock(0)).tooltip, contains('your'));
       expect(tester.widget<IconButton>(_lock(2)).tooltip,
           contains(contacts[1].name));
+    });
+  });
+
+  group('After a failed load', () {
+    _setUpIntercept();
+
+    /// Lets every request for something under [path] fail.
+    void breakLoading(String path) => _intercept = (request) async {
+          if (request.path.startsWith(path)) request.baseUrl = _deadServer;
+        };
+    final retry = find.text('Retry');
+
+    /// Waits for the error, and for the page around it to finish opening.
+    Future<void> waitForError(WidgetTester tester) async {
+      await waitFor(tester, retry, timeout: const Duration(seconds: 10));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+    }
+
+    testWidgets('the page to pick contacts can be left, or tried again',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, [], []);
+      await bootToHome(tester);
+      await _open(tester, expense.name);
+
+      breakLoading(ApiConfig.contacts);
+      final add = find.widgetWithText(TextButton, 'Add');
+      await tester.tap(add);
+      await waitForError(tester);
+      await tester.pageBack();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(_saveButton, findsOneWidget);
+
+      await tester.tap(add);
+      await waitForError(tester);
+      await tester.tap(retry);
+      await tester.pump();
+      expect(retry, findsNothing);
+      await waitForError(tester);
+
+      _intercept = _untouched;
+      await tester.tap(retry);
+      await _tickContacts(tester, contacts);
+      expect(_shownAmounts(tester), ['30.00', '30.00', '30.00']);
+    });
+
+    testWidgets('the page of a contact can be left, or tried again',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts(['Asha']);
+      final expense = await _createExpense(90, [asha], [45]);
+      await bootToHome(tester);
+      await tester.tap(find.byTooltip('Splits'));
+      final contact = await _scrollToContact(tester, asha);
+
+      breakLoading(ApiConfig.splits);
+      await tester.tap(contact);
+      await waitForError(tester);
+      expect(find.text(asha.name), findsOneWidget);
+      await tester.pageBack();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+
+      await tester.tap(contact);
+      await waitForError(tester);
+
+      _intercept = _untouched;
+      await tester.tap(retry);
+      final row = find.widgetWithText(ListTile, expense.name);
+      await waitFor(tester, row);
+      expect(find.descendant(of: row, matching: find.text('Pending')),
+          findsOneWidget);
+      await tester.tap(row);
+      await waitFor(
+          tester, find.descendant(of: row, matching: find.text('Settled')));
+      final [split] = await _savedSplits(expense.id!, [asha]);
+      expect(split.isSettled, 1);
     });
   });
 }
