@@ -18,6 +18,11 @@ import java.util.Date;
 @Service
 public class TransferService {
 
+    /**
+     * The name of the internal category for transfers. It is found by this name.
+     */
+    public static final String CATEGORY_NAME = "TRANSFER";
+
     private static final Logger logger = LoggerFactory.getLogger(TransferService.class);
 
     @Autowired
@@ -43,20 +48,20 @@ public class TransferService {
     }
 
     public Long getOrCreateTransferCategory(String userId) {
-        var catList = categoryRepository.findByUserIdAndName(userId, "TRANSFER");
+        var catList = categoryRepository.findByUserIdAndName(userId, CATEGORY_NAME);
         if (!catList.isEmpty()) {
             return catList.get(0).getId();
         }
 
         synchronized (userId.intern()) {
-            catList = categoryRepository.findByUserIdAndName(userId, "TRANSFER");
+            catList = categoryRepository.findByUserIdAndName(userId, CATEGORY_NAME);
             if (!catList.isEmpty()) {
                 return catList.get(0).getId();
             }
 
             logger.info("Auto-creating TRANSFER category for user: {}", userId);
             Category category = new Category();
-            category.setName("TRANSFER");
+            category.setName(CATEGORY_NAME);
             category.setUserId(userId);
             Category saved = categoryRepository.save(category);
             return saved.getId();
