@@ -21,7 +21,7 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
     if (this.mounted) setState(() {});
   }
 
-  Widget __loadingWidget() {
+  Widget loadingWidget(BuildContext context) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
@@ -59,7 +59,7 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
   @override
   Widget build(BuildContext context) {
     if (this.__isLoading == true) {
-      return __loadingWidget();
+      return loadingWidget(context);
     }
     if (this.__isLoading == false && this.__isError == true) {
       return fallbackWidget(context);

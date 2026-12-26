@@ -1321,6 +1321,49 @@ void splitScenarios() {
     });
   });
 
+  group('While it is still loading,', () {
+    _setUpIntercept();
+
+    /// Leaves the page that [open] opens, before the requests for something
+    /// under [path] are answered.
+    Future<void> openAndLeave(WidgetTester tester, String path, Finder open,
+        String title) async {
+      _intercept = (request) => request.path.startsWith(path)
+          ? Future.delayed(const Duration(seconds: 3))
+          : Future.value();
+      await tester.tap(open);
+      await pumpFor(tester, const Duration(seconds: 1));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+      await tester.pageBack();
+      // The answer arrives after the page is gone.
+      await pumpFor(tester, const Duration(seconds: 4));
+      expect(open, findsOneWidget);
+    }
+
+    testWidgets('the page to pick contacts can be left',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      await _createContacts();
+      final expense = await _createExpense(90, [], []);
+      await bootToHome(tester);
+      await _open(tester, expense.name);
+      await openAndLeave(tester, ApiConfig.contacts,
+          find.widgetWithText(TextButton, 'Add'), 'Select Contacts');
+    });
+
+    testWidgets('the page of a contact can be left',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts(['Asha']);
+      await _createExpense(90, [asha], [45]);
+      await bootToHome(tester);
+      await tester.tap(find.byTooltip('Splits'));
+      await openAndLeave(tester, ApiConfig.splits,
+          await _scrollToContact(tester, asha), asha.name);
+    });
+  });
+
   group('After a failed load', () {
     _setUpIntercept();
 

@@ -107,6 +107,13 @@ class _SelectBackendContactList
     });
   }
 
+  AppBar _titleBar([List<Widget>? actions]) =>
+      AppBar(title: Text('Select Contacts'), actions: actions);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
   @override
   Widget completeWidget(BuildContext context) {
     ListTile _buildListTile(_CustomContact customContact) {
@@ -126,23 +133,18 @@ class _SelectBackendContactList
       );
     }
 
-    AppBar appBar = AppBar(
-      title: Text('Select Contacts'),
-    );
+    AppBar appBar = _titleBar();
     if (!_isButtonDisabled) {
-      appBar = AppBar(
-        title: Text('Select Contacts'),
-        actions: <Widget>[
-          TextButton(
-            child: Icon(
-              Icons.check,
-              color: Colors.greenAccent,
-              size: 30.0,
-            ),
-            onPressed: _onSubmit,
-          )
-        ],
-      );
+      appBar = _titleBar(<Widget>[
+        TextButton(
+          child: Icon(
+            Icons.check,
+            color: Colors.greenAccent,
+            size: 30.0,
+          ),
+          onPressed: _onSubmit,
+        )
+      ]);
     }
 
     List<Widget> body = [];
@@ -192,9 +194,7 @@ class _SelectBackendContactList
   @override
   Widget fallbackWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Select Contacts'),
-      ),
+      appBar: _titleBar(),
       body: LoadErrorView(
           message: 'Could not load your contacts.', onRetry: retryLoad),
     );

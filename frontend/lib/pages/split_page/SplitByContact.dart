@@ -110,12 +110,18 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
     }
   }
 
+  AppBar _titleBar([List<Widget>? actions]) => AppBar(
+      centerTitle: true, title: Text(widget.contact.name), actions: actions);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
   @override
   Widget completeWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        actions: <Widget>[
+      appBar: _titleBar(
+        <Widget>[
           PopupMenuButton<bool>(
             icon: Icon(Icons.more_vert),
             itemBuilder: (context) {
@@ -149,7 +155,6 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
             onSelected: settleAll,
           )
         ],
-        title: Text(widget.contact.name),
       ),
       body: SingleChildScrollView(
         child: Column(
@@ -361,10 +366,7 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
   @override
   Widget fallbackWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        title: Text(widget.contact.name),
-      ),
+      appBar: _titleBar(),
       body: LoadErrorView(
           message: 'Could not load the splits.', onRetry: retryLoad),
     );
