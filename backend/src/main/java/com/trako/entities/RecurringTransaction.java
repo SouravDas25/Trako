@@ -58,8 +58,9 @@ public class RecurringTransaction {
     @Column(name = "account_id")
     private Long accountId;
 
-    @NotNull
-    @Positive
+    /**
+     * Required, except for a transfer. That gets the category for transfers.
+     */
     @Column(name = "category_id")
     private Long categoryId;
 
