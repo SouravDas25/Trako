@@ -429,6 +429,28 @@ public class SplitHttpIntegrationTest {
         assertThat(get("/api/splits")).isEmpty();
     }
 
+    /**
+     * Both halves of a transfer stay, however far back it goes.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE", "CREATE"})
+    void undoingAnEditOfATransfer_keepsBothOfItsTransactions(String operation) throws Exception {
+        long bank = createBank();
+        long outgoing = createTransfer(bank, "INR", 100, 1);
+        long incoming = get("/api/transactions/" + outgoing).path("linkedTransactionId").asLong();
+        assertThat(call(HttpMethod.PUT, "/api/transactions/" + outgoing, me,
+                Map.of("transactionType", 3, "toAccountId", bank, "originalAmount", 250)).status()).isEqualTo(200);
+
+        JsonNode history = get("/api/transactions/" + outgoing + "/history?operation=" + operation);
+        assertThat(call(HttpMethod.POST, "/api/transactions/history/" + history.get(0).path("id").asLong() + "/revert",
+                me, null).status()).isEqualTo(200);
+
+        JsonNode reverted = get("/api/transactions/" + outgoing);
+        assertThat(reverted.path("originalAmount").asDouble()).isEqualTo(100);
+        assertThat(reverted.path("linkedTransactionId").asLong()).isEqualTo(incoming);
+        assertThat(get("/api/transactions/" + incoming).path("linkedTransactionId").asLong()).isEqualTo(outgoing);
+    }
+
     @ParameterizedTest(name = "type {0}")
     @ValueSource(ints = {1, 2})
     void turningATransferIntoAnExpenseOrIncome_takesOverAllFields(int type) throws Exception {
