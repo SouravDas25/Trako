@@ -209,6 +209,13 @@ Future<List<Split>> _savedSplits(int id, List<Contact> contacts) async {
   ];
 }
 
+/// When [contact] has paid back. The app itself does not show it.
+Future<String?> _paidAt(int id, Contact contact) async {
+  final splits =
+      await sl<ApiClient>().get<List<dynamic>>('$_splitsOfExpense$id');
+  return splits.singleWhere((s) => s['contactId'] == contact.id)['settledAt'];
+}
+
 /// Opens the form from Home. It loads the transaction again after it opens.
 Future<void> _open(WidgetTester tester, String description,
     {Duration loading = const Duration(seconds: 2)}) async {
@@ -507,6 +514,36 @@ void splitScenarios() {
       after = await _savedSplits(expense.id!, contacts);
       expect(after.map((s) => s.amount), [35, 50]);
       expect(after.map((s) => s.isSettled), [0, 0]);
+    });
+
+    testWidgets('stays by weight when somebody who has paid back owes the same',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expense = await _createExpense(90, contacts, [30, 30],
+          weight: 1, totalWeight: 3);
+      final before = await _savedSplits(expense.id!, contacts);
+      await sl<SplitRepository>().settle(before.first.id!);
+      final paidAt = await _paidAt(expense.id!, contacts.first);
+      expect(paidAt, isNotNull);
+      await bootToHome(tester);
+
+      // You take two parts of a higher total, so the others still owe 30.
+      await _open(tester, expense.name);
+      await _enterTotal(tester, '12000');
+      await _choose(tester, SplitMode.weight);
+      await _enter(tester, 0, '2');
+      expect(_shownAmounts(tester), ['60.00', '30.00', '30.00']);
+      await _save(tester);
+
+      final after = await _savedSplits(expense.id!, contacts);
+      expect(after.map((s) => (s.amount, s.weight, s.totalWeight, s.isSettled)),
+          [(30, 1, 4, 1), (30, 1, 4, 0)]);
+      expect(await _paidAt(expense.id!, contacts.first), paidAt);
+
+      await _open(tester, expense.name);
+      expect(_shownMode(tester), SplitMode.weight);
+      expect(_texts(tester), ['2', '1', '1']);
     });
 
     testWidgets('comes back with the expense from the recycle bin',

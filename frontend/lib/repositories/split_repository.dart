@@ -81,6 +81,7 @@ class SplitRepository {
     s.weight = (json['weight'] as num?)?.toDouble();
     s.totalWeight = (json['totalWeight'] as num?)?.toDouble();
     s.isSettled = (json['isSettled'] ?? json['is_settled'] ?? 0) as int;
+    s.settledAt = DateTime.tryParse(json['settledAt'] ?? '') ?? s.settledAt;
     return s;
   }
 
@@ -92,5 +93,7 @@ class SplitRepository {
         'weight': s.weight,
         'totalWeight': s.totalWeight,
         'isSettled': s.isSettled,
+        if (s.isSettled == 1)
+          'settledAt': s.settledAt.toUtc().toIso8601String(),
       };
 }
