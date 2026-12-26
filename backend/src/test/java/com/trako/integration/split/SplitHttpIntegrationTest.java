@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trako.entities.TransactionHistory;
 import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.UsersRepository;
+import liquibase.Scope;
+import liquibase.changelog.FastCheckService;
+import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
@@ -69,6 +73,15 @@ public class SplitHttpIntegrationTest {
      */
     @Autowired
     private TransactionHistoryRepository historyRepository;
+
+    /**
+     * For updating the database again, like a new version of the backend does when it starts.
+     */
+    @Autowired
+    private SpringLiquibase liquibase;
+
+    @Autowired
+    private JdbcTemplate database;
 
     private final List<Person> people = new ArrayList<>();
 
@@ -430,6 +443,50 @@ public class SplitHttpIntegrationTest {
     }
 
     /**
+     * Expenses that were turned into transfers before that removed the splits still have them.
+     */
+    @Test
+    void updatingTheBackend_removesTheSplitsThatTransfersStillHave() throws Exception {
+        createSplit(asha, 300, 1.0, 4.0);
+        createOldTransferWithSplit();
+        assertThat(get("/api/splits/contact/" + asha + "/unsettled")).hasSize(2);
+
+        // As if this database had last been used by the version before.
+        database.update("DELETE FROM databasechangelog WHERE id = '010-remove-splits-of-transfers'");
+        // It remembers that this database is up to date if another test has checked that already.
+        Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
+        liquibase.afterPropertiesSet();
+
+        JsonNode owed = get("/api/splits/contact/" + asha + "/unsettled");
+        assertThat(owed).hasSize(1);
+        assertThat(owed.get(0).path("transactionId").asLong()).isEqualTo(dinner);
+        assertThat(get("/api/splits")).hasSize(1);
+    }
+
+    /**
+     * The history still has the splits of such a transfer. They must not come back from there.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE", "DELETE"})
+    void undoingAChangeOfATransfer_doesNotBringSplitsBack(String operation) throws Exception {
+        long transfer = createOldTransferWithSplit();
+        Reply change = operation.equals("DELETE")
+                ? call(HttpMethod.DELETE, "/api/transactions/" + transfer, me, null)
+                : call(HttpMethod.PUT, "/api/transactions/" + transfer, me, Map.of("name", "Renamed"));
+        assertThat(change.status()).isEqualTo(200);
+
+        JsonNode history = get("/api/transactions/" + transfer + "/history?operation=" + operation);
+        revert(history.get(0).path("id").asLong());
+
+        JsonNode restored = get("/api/transactions/" + transfer);
+        assertThat(restored.path("name").asText()).isEqualTo("To the bank");
+        assertThat(get("/api/transactions/" + restored.path("linkedTransactionId").asLong())
+                .path("linkedTransactionId").asLong()).isEqualTo(transfer);
+        assertThat(get("/api/splits/transaction/" + transfer)).isEmpty();
+        assertThat(get("/api/splits/contact/" + asha + "/unsettled")).isEmpty();
+    }
+
+    /**
      * Both halves of a transfer stay, however far back it goes.
      */
     @ParameterizedTest
@@ -704,6 +761,15 @@ public class SplitHttpIntegrationTest {
                 "originalCurrency", currency,
                 "originalAmount", amount,
                 "exchangeRate", exchangeRate));
+    }
+
+    /**
+     * A transfer like the ones that were made from an expense and kept its splits.
+     */
+    private long createOldTransferWithSplit() throws Exception {
+        long transfer = createTransfer(createBank(), "INR", 100, 1);
+        create("/api/splits", split(transfer, asha, 50.0, null, null));
+        return transfer;
     }
 
     /**
