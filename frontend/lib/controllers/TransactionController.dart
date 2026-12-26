@@ -43,6 +43,9 @@ class TransactionController {
       return true;
     }
 
+    // Taken now, because the splits may be replaced during the requests.
+    final splits = List<Split>.of(transaction.splits);
+
     // Create or update transaction
     Transaction saved;
     if (transaction.id == null || transaction.id == 0) {
@@ -56,17 +59,16 @@ class TransactionController {
     transaction.originalAmount = saved.originalAmount;
     transaction.originalCurrency = saved.originalCurrency;
 
-    await _saveSplits(transaction);
+    await _saveSplits(transaction.id, splits);
     return true;
   }
 
-  /// Makes the backend's splits of [transaction] the same as its own.
-  static Future<void> _saveSplits(Transaction transaction) async {
+  /// Makes the backend's splits of the transaction [id] the same as [splits].
+  static Future<void> _saveSplits(int? id, List<Split> splits) async {
     final splitRepo = sl<SplitRepository>();
-    final id = transaction.id;
     if (id == null || id == 0) return;
 
-    final toCreate = List<Split>.of(transaction.splits);
+    final toCreate = List<Split>.of(splits);
     for (final old in await splitRepo.getByTransactionId(id)) {
       if (old.id == null) continue;
       // Whoever has paid back the same amount stays settled.
@@ -88,6 +90,8 @@ class TransactionController {
     }
   }
 
+  /// Leaves [transaction] as it is if anything fails to load. It would otherwise
+  /// look as if nobody was in the split.
   static Future<Set<backend.Contact>> loadSplits(
       Transaction transaction) async {
     final splitRepo = sl<SplitRepository>();
@@ -101,18 +105,12 @@ class TransactionController {
     }
 
     final splits = await splitRepo.getByTransactionId(txId);
+    final contactsById = {
+      for (final c in await contactRepo.listMine())
+        if (c.id != null) c.id!: c
+    };
+
     transaction.splits = splits;
-
-    final contactsById = <int, backend.Contact>{};
-    try {
-      final all = await contactRepo.listMine();
-      for (final c in all) {
-        if (c.id != null) contactsById[c.id!] = c;
-      }
-    } catch (e) {
-      // ignore
-    }
-
     transaction.contacts = <backend.Contact>{};
 
     for (final s in splits) {

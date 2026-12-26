@@ -3,6 +3,7 @@ import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/FLushDialog.dart';
 import 'package:tracko/component/LoadingDialog.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/pages/smart_add_item/controllers/smart_add_item_controller.dart';
 import 'package:tracko/pages/smart_add_item/components/transaction_type_selector.dart';
@@ -59,6 +60,16 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
     );
   }
 
+  /// Shows a category or an account that was added from here.
+  Future<void> _showNew(Future<void> Function() load) async {
+    try {
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      await FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+    }
+  }
+
   Future<void> _save() async {
     bool isSuccessfulSave = false;
     LoadingDialog.show(context);
@@ -95,7 +106,9 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
           if (_controller.transactionType == TransactionType.DEBIT)
             IconButton(
               icon: Icon(Icons.call_split, size: 28.0),
-              onPressed: () => _controller.callSplitPage(context),
+              onPressed: _controller.isLoaded
+                  ? () => _controller.callSplitPage(context)
+                  : null,
               tooltip: "Split Transaction",
             ),
         ],
@@ -118,7 +131,7 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
               ),
               elevation: 2,
             ),
-            onPressed: _save,
+            onPressed: _controller.isLoaded ? _save : null,
             child: Text(
               widget.mainButtonText,
               style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.w600),
@@ -126,87 +139,96 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            TransactionTypeSelector(
-              transactionType: _controller.transactionType,
-              onTypeChanged: _controller.setTransactionType,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AmountInputSection(
-                    transactionType: _controller.transactionType,
-                    baseCurrency: _controller.baseCurrency,
-                    selectedCurrency: _controller.selectedCurrency,
-                    availableCurrencies: _controller.availableCurrencies,
-                    amountController: _controller.amountController,
-                    exchangeRateController: _controller.exchangeRateController,
-                    convertedAmount: _controller.convertedAmount,
-                    currencyRates: _controller.currencyRates,
-                    onCurrencyChanged: _controller.setCurrency,
-                  ),
+      body: _controller.loadFailed
+          ? LoadErrorView(
+              message: 'Could not load the transaction.',
+              onRetry: _controller.initData)
+          : _form(context),
+    );
+  }
+
+  Widget _form(BuildContext context) {
+    return SingleChildScrollView(
+      child: Column(
+        children: <Widget>[
+          TransactionTypeSelector(
+            transactionType: _controller.transactionType,
+            onTypeChanged: _controller.setTransactionType,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AmountInputSection(
+                  transactionType: _controller.transactionType,
+                  baseCurrency: _controller.baseCurrency,
+                  selectedCurrency: _controller.selectedCurrency,
+                  availableCurrencies: _controller.availableCurrencies,
+                  amountController: _controller.amountController,
+                  exchangeRateController: _controller.exchangeRateController,
+                  convertedAmount: _controller.convertedAmount,
+                  currencyRates: _controller.currencyRates,
+                  onCurrencyChanged: _controller.setCurrency,
+                ),
+                SizedBox(height: 10),
+                _sectionHeader(
+                    context, "Details", Icons.receipt_long_outlined),
+                SizedBox(height: 4),
+                TransactionDetailsForm(
+                  transactionType: _controller.transactionType,
+                  date: _controller.date,
+                  onDateChanged: _controller.setDate,
+                  categoryId: _controller.categoryId,
+                  filteredCategories: _controller.filteredCategories,
+                  onCategoryChanged: _controller.setCategory,
+                  onAddCategory: _controller.isLoading
+                      ? null
+                      : () => _showNew(_controller.addNewCategory),
+                  accountId: _controller.accountId,
+                  transferFromAccountId: _controller.transferFromAccountId,
+                  transferToAccountId: _controller.transferToAccountId,
+                  accounts: _controller.accounts,
+                  onAccountChanged: _controller.setAccount,
+                  onTransferFromAccountChanged:
+                      _controller.setTransferFromAccount,
+                  onTransferToAccountChanged:
+                      _controller.setTransferToAccount,
+                  onAddAccount: _controller.isLoading
+                      ? null
+                      : () => _showNew(_controller.addNewAccount),
+                  nameController: _controller.nameController,
+                  onSwapTransferAccounts: _controller.swapTransferAccounts,
+                ),
+                if (_controller.transactionType == TransactionType.DEBIT) ...[
                   SizedBox(height: 10),
-                  _sectionHeader(
-                      context, "Details", Icons.receipt_long_outlined),
-                  SizedBox(height: 4),
-                  TransactionDetailsForm(
-                    transactionType: _controller.transactionType,
-                    date: _controller.date,
-                    onDateChanged: _controller.setDate,
-                    categoryId: _controller.categoryId,
-                    filteredCategories: _controller.filteredCategories,
-                    onCategoryChanged: _controller.setCategory,
-                    onAddCategory: () {
-                      _controller.initData();
-                    },
-                    accountId: _controller.accountId,
-                    transferFromAccountId: _controller.transferFromAccountId,
-                    transferToAccountId: _controller.transferToAccountId,
-                    accounts: _controller.accounts,
-                    onAccountChanged: _controller.setAccount,
-                    onTransferFromAccountChanged:
-                        _controller.setTransferFromAccount,
-                    onTransferToAccountChanged:
-                        _controller.setTransferToAccount,
-                    onAddAccount: () {
-                      _controller.initData();
-                    },
-                    nameController: _controller.nameController,
-                    onSwapTransferAccounts: _controller.swapTransferAccounts,
+                  SplitManagerSection(
+                    isLoading: _controller.isLoading,
+                    frequentSplitters: _controller.frequentSplitters,
+                    splitList: _controller.splitList,
+                    mode: _controller.splitMode,
+                    valueControllers: _controller.splitValueControllers,
+                    shares: _controller.splitShares,
+                    currencySymbol: _controller.selectedCurrency,
+                    onCallSplitPage: () => _controller.callSplitPage(context),
+                    onAddSplit: _controller.addSplit,
+                    onDeleteSplit: _controller.removeSplit,
+                    onModeChanged: _controller.setSplitMode,
+                    onValueChanged: _controller.onSplitValueChanged,
+                    isFixed: _controller.isSplitFixed,
+                    onRelease: _controller.releaseSplit,
                   ),
-                  if (_controller.transactionType == TransactionType.DEBIT) ...[
-                    SizedBox(height: 10),
-                    SplitManagerSection(
-                      frequentSplitters: _controller.frequentSplitters,
-                      splitList: _controller.splitList,
-                      mode: _controller.splitMode,
-                      valueControllers: _controller.splitValueControllers,
-                      shares: _controller.splitShares,
-                      currencySymbol: _controller.selectedCurrency,
-                      onCallSplitPage: () => _controller.callSplitPage(context),
-                      onAddSplit: _controller.addSplit,
-                      onDeleteSplit: _controller.removeSplit,
-                      onModeChanged: _controller.setSplitMode,
-                      onValueChanged: _controller.onSplitValueChanged,
-                      isFixed: _controller.isSplitFixed,
-                      onRelease: _controller.releaseSplit,
-                    ),
-                  ],
-                  SizedBox(height: 10),
-                  _sectionHeader(
-                      context, "Notes", Icons.sticky_note_2_outlined),
-                  SizedBox(height: 4),
-                  CommentsSection(controller: _controller.commentsController),
-                  SizedBox(height: 12),
                 ],
-              ),
+                SizedBox(height: 10),
+                _sectionHeader(
+                    context, "Notes", Icons.sticky_note_2_outlined),
+                SizedBox(height: 4),
+                CommentsSection(controller: _controller.commentsController),
+                SizedBox(height: 12),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
