@@ -24,7 +24,7 @@ def contact(runner):
 def user_id(runner):
     result = runner.invoke(app, ["user", "me", "--raw"])
     assert result.exit_code == 0
-    return _json_of(result)["id"]
+    return json.loads(result.stdout)["id"]
 
 
 @pytest.fixture
@@ -41,17 +41,12 @@ def create_split(runner, created_expense, contact, user_id):
     return create
 
 
-def _json_of(result):
-    """The JSON in the output, which comes after a line about the progress."""
-    return json.loads(result.stdout[re.search(r"^[\[{]", result.stdout, re.MULTILINE).start():])
-
-
 def _splits_of(runner, transaction_id):
     result = runner.invoke(app, ["split", "list", "--raw"])
     if "No splits found" in result.stdout:
         return []
     assert result.exit_code == 0
-    return [split for split in _json_of(result) if split["transactionId"] == transaction_id]
+    return [split for split in json.loads(result.stdout) if split["transactionId"] == transaction_id]
 
 
 def _row_of(runner, transaction_id):
@@ -106,6 +101,18 @@ def test_split_create_refuses_incomplete_weights(runner, created_expense, create
     assert result.exit_code == 1
     assert "weight" in result.output
     assert _splits_of(runner, created_expense) == []
+
+
+@pytest.mark.parametrize("command", ["for-transaction", "for-contact", "unsettled", "unsettled-contact"])
+def test_split_lists_are_json(runner, created_expense, contact, create_split, command):
+    """--raw prints nothing but JSON, with an object for each split."""
+    assert create_split("--weight", "1", "--total-weight", "4").exit_code == 0
+    ids = {"for-transaction": [created_expense], "for-contact": [contact], "unsettled-contact": [contact]}
+    result = runner.invoke(app, ["split", command, *map(str, ids.get(command, [])), "--raw"])
+    assert result.exit_code == 0
+
+    [split] = [s for s in json.loads(result.stdout) if s["transactionId"] == created_expense]
+    assert (split["contactId"], split["amount"], split["weight"], split["totalWeight"]) == (contact, 10.5, 1, 4)
 
 
 def test_split_schema_is_up_to_date(mock_config):
