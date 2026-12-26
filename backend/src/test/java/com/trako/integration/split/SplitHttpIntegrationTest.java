@@ -373,6 +373,62 @@ public class SplitHttpIntegrationTest {
 
     // -------------------------------------------------------------- transfers
 
+    @Test
+    void turningAnExpenseIntoATransfer_removesItsSplits_andUndoingItBringsThemBack() throws Exception {
+        long bank = createBank();
+        long ashas = createSplit(asha, 300, 1.0, 4.0);
+        createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + ashas, me, null);
+        JsonNode before = get("/api/transactions/" + dinner);
+        LocalDate today = LocalDate.now();
+        String inTheBank = "/api/accounts/" + bank + "/transactions?month=" + today.getMonthValue() + "&year=" + today.getYear();
+
+        long incoming = turnDinnerIntoTransfer(bank);
+
+        assertThat(get("/api/splits")).isEmpty();
+        assertThat(get("/api/splits/unsettled")).isEmpty();
+        assertThat(get(inTheBank).path("transactions")).hasSize(1);
+
+        revertLatest("UPDATE");
+
+        assertThat(get("/api/transactions/" + dinner)).isEqualTo(before);
+        Map<Long, JsonNode> splits = splitsByContact();
+        assertThat(splits).containsOnlyKeys(asha, bina);
+        assertSplit(splits.get(asha), splits.get(asha).path("id").asLong(), 300, 1.0, 4.0);
+        assertThat(splits.get(asha).path("isSettled").asInt()).isEqualTo(1);
+        assertSplit(splits.get(bina), splits.get(bina).path("id").asLong(), 450.50, null, null);
+        assertThat(splits.get(bina).path("isSettled").asInt()).isZero();
+
+        // The money is not in the bank anymore, either.
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + incoming, me, null).status()).isEqualTo(404);
+        assertThat(get(inTheBank).path("transactions")).isEmpty();
+    }
+
+    /**
+     * A transfer that was an expense for a while has another incoming transaction than before.
+     */
+    @Test
+    void undoingBothConversionsOfATransfer_leavesOnlyItsOwnTransactions() throws Exception {
+        long bank = createBank();
+        dinner = createTransfer(bank, "INR", 100, 1);
+        JsonNode outgoing = get("/api/transactions/" + dinner);
+        long firstIncoming = outgoing.path("linkedTransactionId").asLong();
+        editDinner("Dinner", 1200);
+        createSplit(asha, 300, 1.0, 4.0);
+        long secondIncoming = turnDinnerIntoTransfer(bank);
+        assertThat(secondIncoming).isNotEqualTo(firstIncoming);
+
+        // The oldest of the two changes, so this undoes both at once.
+        JsonNode updates = get("/api/transactions/" + dinner + "/history?operation=UPDATE");
+        assertThat(updates).hasSize(2);
+        revert(updates.get(1).path("id").asLong());
+
+        assertThat(get("/api/transactions/" + dinner)).isEqualTo(outgoing);
+        assertThat(get("/api/transactions/" + firstIncoming).path("linkedTransactionId").asLong()).isEqualTo(dinner);
+        assertThat(call(HttpMethod.GET, "/api/transactions/" + secondIncoming, me, null).status()).isEqualTo(404);
+        assertThat(get("/api/splits")).isEmpty();
+    }
+
     @ParameterizedTest(name = "type {0}")
     @ValueSource(ints = {1, 2})
     void turningATransferIntoAnExpenseOrIncome_takesOverAllFields(int type) throws Exception {
@@ -629,6 +685,18 @@ public class SplitHttpIntegrationTest {
     }
 
     /**
+     * @return the incoming one of its two transactions
+     */
+    private long turnDinnerIntoTransfer(long toAccountId) throws Exception {
+        Reply reply = call(HttpMethod.PUT, "/api/transactions/" + dinner, me,
+                Map.of("transactionType", 3, "toAccountId", toAccountId, "name", "To the bank"));
+        assertThat(reply.status()).isEqualTo(200);
+        long incoming = get("/api/transactions/" + dinner).path("linkedTransactionId").asLong();
+        assertThat(get("/api/transactions/" + incoming).path("accountId").asLong()).isEqualTo(toAccountId);
+        return incoming;
+    }
+
+    /**
      * Turns a transfer into an expense with one {@code field} that is not as it should be.
      */
     private Reply convert(long transfer, String field, Object value) throws Exception {
@@ -664,8 +732,10 @@ public class SplitHttpIntegrationTest {
      * Undoes the last change of the dinner that was an {@code operation}.
      */
     private void revertLatest(String operation) throws Exception {
-        long historyId = get("/api/transactions/" + dinner + "/history?operation=" + operation)
-                .get(0).path("id").asLong();
+        revert(get("/api/transactions/" + dinner + "/history?operation=" + operation).get(0).path("id").asLong());
+    }
+
+    private void revert(long historyId) throws Exception {
         assertThat(call(HttpMethod.POST, "/api/transactions/history/" + historyId + "/revert", me, null).status())
                 .isEqualTo(200);
     }

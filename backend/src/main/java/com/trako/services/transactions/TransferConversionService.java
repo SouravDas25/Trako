@@ -6,12 +6,15 @@ import com.trako.enums.TransactionDbType;
 import com.trako.enums.TransactionType;
 import com.trako.exceptions.NotFoundException;
 import com.trako.models.request.TransactionRequest;
+import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 /**
  * Service for converting transactions between regular and transfer types.
@@ -20,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>This service handles the conversion logic:
  * <ul>
- *   <li>Regular Transaction → Transfer (creates linked credit transaction)</li>
+ *   <li>Regular Transaction → Transfer (creates linked credit transaction, removes splits)</li>
  *   <li>Transfer → Regular Transaction (removes linked transaction)</li>
  * </ul>
  */
@@ -31,6 +34,9 @@ public class TransferConversionService {
 
     @Autowired
     private TransactionRepository transactionRepository;
+
+    @Autowired
+    private SplitRepository splitRepository;
 
     @Autowired
     private TransactionValidationService validationService;
@@ -47,7 +53,8 @@ public class TransferConversionService {
     /**
      * Converts a regular transaction to a transfer by:
      * 1. Updating the existing transaction to be a DEBIT with TRANSFER category
-     * 2. Creating a linked CREDIT transaction in the destination account
+     * 2. Removing its splits
+     * 3. Creating a linked CREDIT transaction in the destination account
      *
      * <p>If the request specifies a different source account (via fromAccountId or accountId),
      * the existing transaction will be moved to that account.
@@ -89,6 +96,9 @@ public class TransferConversionService {
         existing.setCategoryId(transferCategoryId);
         existing.setTransactionType(TransactionDbType.DEBIT);
         existing.setIsCountable(0);
+
+        // Nobody owes anything for a transfer.
+        splitRepository.deleteByTransactionIdIn(List.of(transactionId));
 
         Transaction credit = new Transaction();
         credit.setAccountId(toAccountId);

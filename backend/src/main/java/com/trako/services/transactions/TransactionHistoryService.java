@@ -329,6 +329,7 @@ public class TransactionHistoryService {
         if (existing.isPresent()) {
             // Roll back an edit: overwrite the live row.
             Transaction t = existing.get();
+            deleteLegFromLaterConversion(userId, t, snapshot);
             applyFields(t, snapshot);
             transactionRepository.save(t);
         } else {
@@ -352,6 +353,23 @@ public class TransactionHistoryService {
         if (snapshot.splits() != null) {
             applySplits(userId, snapshot.id(), snapshot.splits());
         }
+    }
+
+    /**
+     * Converting a transaction into a transfer creates a second one. If that happened after the
+     * snapshot, it has to go, or the money would stay in the other account.
+     */
+    private void deleteLegFromLaterConversion(String userId, Transaction t, TransactionSnapshot snapshot) {
+        Long legId = t.getLinkedTransactionId();
+        if (legId == null || legId.equals(snapshot.linkedTransactionId())) {
+            return;
+        }
+        transactionRepository.findById(legId)
+                .filter(leg -> t.getId().equals(leg.getLinkedTransactionId()))
+                .ifPresent(leg -> {
+                    validationService.validateAccountOwnership(userId, leg.getAccountId());
+                    transactionRepository.delete(leg);
+                });
     }
 
     /**
