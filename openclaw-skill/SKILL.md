@@ -15,7 +15,7 @@ metadata:
       bins:
         - trako
     emoji: "💰"
-    homepage: https://github.com/SouravDas25/Tracko
+    homepage: https://github.com/SouravDas25/Trako
 ---
 
 # Trako — Personal Finance Manager

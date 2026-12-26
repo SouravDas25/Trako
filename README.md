@@ -6,9 +6,23 @@ A full-stack expense management app: Flutter mobile UI, Spring Boot API, and a C
 
 - Track expenses and income across multiple accounts and currencies
 - Zero-based budgeting with real-time usage tracking
-- Transfer money between accounts with split tracking
+- Split expenses with contacts, equally, by weights or by amounts, and see who owes you
+- Transfer money between accounts
 - JWT authentication (username/password & phone)
 - CLI tools for power users and automation
+
+## How It Works
+
+Your month at a glance, an expense split with friends, what they owe you, and your budget:
+
+<p>
+  <img src="docs/images/home.png" width="170" alt="Home: the balance, income and expenses of a month, and the transactions by day.">
+  <img src="docs/images/split-weights.png" width="170" alt="An expense of 9,000 rupees split by weights: Ben has weight 2 and pays 4,500, the two others pay 2,250 each.">
+  <img src="docs/images/splits.png" width="170" alt="The Splits page: each contact and the amount that they still owe.">
+  <img src="docs/images/budget.png" width="170" alt="The budget of a month: a bar for each category with what is left, red where more was spent than planned.">
+</p>
+
+> Step by step, with more pictures → **[App Guide](docs/README.md)**
 
 ## Architecture
 
@@ -39,18 +53,18 @@ The Android app needs a signing key, which `python scripts/create_android_key.py
 
 ## Install the CLI
 
-Download the latest binary from [GitHub Releases](https://github.com/SouravDas25/Tracko/releases/latest) — no Python needed.
+Download the latest binary from [GitHub Releases](https://github.com/SouravDas25/Trako/releases/latest) — no Python needed.
 
 **Linux / macOS (one-liner):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SouravDas25/Tracko/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SouravDas25/Trako/main/scripts/install.sh | bash
 ```
 
 This auto-detects your OS and architecture, downloads the right binary, and installs it to `/usr/local/bin`. Run the same command again to update.
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/SouravDas25/Tracko/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/SouravDas25/Trako/main/scripts/install.ps1 | iex
 ```
 
 ## Quick Start
@@ -58,8 +72,8 @@ irm https://raw.githubusercontent.com/SouravDas25/Tracko/main/scripts/install.ps
 ```bash
 trako auth login                        # Login
 trako account list                      # List accounts
-trako transaction add --amount 50 \
-  --type expense --name "Lunch"         # Add expense
+trako transaction add-expense --name "Lunch" --amount 50 --currency INR \
+  --account-name Cash --category-name FOOD
 trako budget view                       # View budget
 trako db seed                           # Seed sample data
 ```
@@ -83,22 +97,23 @@ task stop     # Stops all services
 task test     # Runs test suite
 ```
 
-> For manual startup, Docker, or Windows scripts → **[Startup Guide](README-STARTUP.md)**
+> To start it by hand or with Docker → **[Startup Guide](README-STARTUP.md)**
 
 ```bash
-task start       # Start everything
-task backend     # Backend only
-task flutter     # Flutter only
-task clean       # Clean build artifacts
-task install     # Install dependencies
+task start           # Start everything
+task start:backend   # Backend only
+task start:flutter   # Flutter only
+task clean           # Clean build artifacts
+task install         # Install dependencies
 ```
 
-Backend API runs at `http://localhost:8080`. Uses H2 in-memory database in development, PostgreSQL in production.
+Backend API runs at `http://localhost:8080`. Uses an H2 database in a file in development, PostgreSQL in production.
 
 ## Documentation
 
 | Guide | Description |
 |-------|-------------|
-| **[Startup Guide](README-STARTUP.md)** | Configuration, env variables, troubleshooting |
+| **[App Guide](docs/README.md)** | How to use the app, step by step with pictures |
+| **[Startup Guide](README-STARTUP.md)** | Run the server and the app yourself, by hand or with Docker |
 | **[CLI Guide](cli/README.md)** | Full CLI command reference |
-| **[CSV Import](money-manager-converter/README.md)** | Migrate data from Money Manager etc. |
+| **[CSV Import](cli/README.md#csv-import)** | Bring in transactions from a CSV file |

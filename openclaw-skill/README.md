@@ -1,6 +1,6 @@
 # Trako OpenClaw Skill 💰
 
-An [OpenClaw](https://github.com/openclaw/openclaw) skill for managing personal finances through the [Trako CLI](https://github.com/SouravDas25/Tracko).
+An [OpenClaw](https://github.com/openclaw/openclaw) skill for managing personal finances through the [Trako CLI](https://github.com/SouravDas25/Trako).
 
 ## What It Does
 
@@ -17,7 +17,7 @@ Talk to your OpenClaw agent in natural language and it will manage your expenses
 ## Prerequisites
 
 - [OpenClaw](https://github.com/openclaw/openclaw) installed and running
-- `trako` CLI installed and on your PATH ([download](https://github.com/SouravDas25/Tracko/releases/latest))
+- `trako` CLI installed and on your PATH ([download](https://github.com/SouravDas25/Trako/releases/latest))
 - Logged in via `trako auth login`
 
 ## Installation
@@ -25,8 +25,8 @@ Talk to your OpenClaw agent in natural language and it will manage your expenses
 ### Linux / macOS
 
 ```bash
-curl -sL https://github.com/SouravDas25/Tracko/archive/refs/heads/main.tar.gz \
-  | tar xz --strip-components=1 -C /tmp Tracko-main/openclaw-skill
+curl -sL https://github.com/SouravDas25/Trako/archive/refs/heads/main.tar.gz \
+  | tar xz --strip-components=1 -C /tmp Trako-main/openclaw-skill
 cp -r /tmp/openclaw-skill ~/.openclaw/skills/trako
 rm -rf /tmp/openclaw-skill
 ```
@@ -34,10 +34,10 @@ rm -rf /tmp/openclaw-skill
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/SouravDas25/Tracko/archive/refs/heads/main.zip" -OutFile "$env:TEMP\tracko.zip"
-Expand-Archive "$env:TEMP\tracko.zip" -DestinationPath "$env:TEMP\tracko" -Force
-Copy-Item -Recurse "$env:TEMP\tracko\Tracko-main\openclaw-skill" "$env:USERPROFILE\.openclaw\skills\trako"
-Remove-Item -Recurse -Force "$env:TEMP\tracko", "$env:TEMP\tracko.zip"
+Invoke-WebRequest -Uri "https://github.com/SouravDas25/Trako/archive/refs/heads/main.zip" -OutFile "$env:TEMP\trako.zip"
+Expand-Archive "$env:TEMP\trako.zip" -DestinationPath "$env:TEMP\trako" -Force
+Copy-Item -Recurse "$env:TEMP\trako\Trako-main\openclaw-skill" "$env:USERPROFILE\.openclaw\skills\trako"
+Remove-Item -Recurse -Force "$env:TEMP\trako", "$env:TEMP\trako.zip"
 ```
 
 ### Then configure your agent
