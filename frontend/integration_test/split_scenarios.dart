@@ -321,6 +321,9 @@ Future<Finder> _scrollToContact(WidgetTester tester, Contact contact) async {
     }
     await pumpFor(tester, const Duration(milliseconds: 300));
   }
+  // It may still be just below the edge.
+  await tester.ensureVisible(row);
+  await tester.pump();
   return row;
 }
 
