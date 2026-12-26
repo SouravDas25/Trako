@@ -1,7 +1,9 @@
 import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
+import 'package:tracko/component/FLushDialog.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/pages/split_page/SplitByContact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
@@ -33,7 +35,6 @@ class _SplitPage extends RefreshableState<SplitPage> {
   late final ContactRepository _contactRepo;
   late final SplitRepository _splitRepo;
   List<_ContactDue> contacts = [];
-  String? _error;
 
   _SplitPage();
 
@@ -51,50 +52,51 @@ class _SplitPage extends RefreshableState<SplitPage> {
 //    print("didUpdateWidget");
   }
 
-  void asyncLoad() async {
-    await _load();
-  }
-
-  Future<void> _load() async {
-    await _refreshInternal();
-    if (!mounted) return;
-    if (this.contacts.isEmpty) {
-      this.loadFallbackView();
-    } else {
+  @override
+  asyncLoad() async {
+    try {
+      await _loadDues();
       this.loadCompleteView();
+    } catch (_) {
+      this.loadFallbackView();
     }
   }
 
   @override
   void refresh() async {
-    await _refreshInternal();
-    if (!mounted) return;
-    setState(() {
-      refreshController.refreshCompleted();
-    });
+    try {
+      await _loadDues();
+      if (!mounted) return;
+      setState(() {
+        refreshController.refreshCompleted();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      refreshController.refreshFailed();
+      FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+    }
   }
 
-  Future<void> _refreshInternal() async {
-    try {
-      _error = null;
-      final list = await _contactRepo.listMine();
-      final dues = await Future.wait(list.map((c) async {
-        final id = c.id;
-        if (id == null) return _ContactDue(c, 0.0);
-        final unsettled = await _splitRepo.getUnsettledByContactId(id);
-        final due = unsettled.fold(0.0, (value, s) => value + s.amount);
-        return _ContactDue(c, due);
-      }));
-      dues.sort((a, b) => b.dueAmount.compareTo(a.dueAmount));
-      this.contacts = dues;
-    } catch (e) {
-      _error = ErrorUtil.message(e);
-      this.contacts = [];
-    }
+  Future<void> _loadDues() async {
+    final list = await _contactRepo.listMine();
+    final dues = await Future.wait(list.map((c) async {
+      final id = c.id;
+      if (id == null) return _ContactDue(c, 0.0);
+      final unsettled = await _splitRepo.getUnsettledByContactId(id);
+      final due = unsettled.fold(0.0, (value, s) => value + s.amount);
+      return _ContactDue(c, due);
+    }));
+    dues.sort((a, b) => b.dueAmount.compareTo(a.dueAmount));
+    this.contacts = dues;
   }
 
   @override
   Widget fallbackWidget(BuildContext context) {
+    return LoadErrorView(
+        message: 'Could not load your splits.', onRetry: retryLoad);
+  }
+
+  Widget _emptyView(BuildContext context) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32.0),
@@ -122,19 +124,9 @@ class _SplitPage extends RefreshableState<SplitPage> {
                 color: Theme.of(context).hintColor,
               ),
             ),
-            if (_error != null && _error!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red),
-              ),
-            ],
             const SizedBox(height: 24),
             ElevatedButton(
-              onPressed: () async {
-                await _load();
-              },
+              onPressed: retryLoad,
               style: ElevatedButton.styleFrom(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
@@ -151,6 +143,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
 
   @override
   Widget completeWidget(BuildContext context) {
+    if (contacts.isEmpty) return _emptyView(context);
     return SmartRefresher(
       controller: refreshController,
       enablePullDown: true,

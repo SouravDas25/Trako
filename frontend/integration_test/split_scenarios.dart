@@ -6,6 +6,7 @@ import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/TransactionTile.dart';
 import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/contact.dart';
@@ -1334,6 +1335,41 @@ void splitScenarios() {
       await waitFor(tester, retry, timeout: const Duration(seconds: 10));
       await pumpFor(tester, const Duration(milliseconds: 500));
     }
+
+    testWidgets('the Splits page says so, and can be tried again',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts(['Asha']);
+      await _createExpense(90, [asha], [45]);
+      await bootToHome(tester);
+
+      breakLoading(ApiConfig.splits);
+      await tester.tap(find.byTooltip('Splits'));
+      await waitForError(tester);
+      expect(find.text('No Splits Available'), findsNothing);
+      expect(find.byType(LoadErrorView), findsOneWidget);
+
+      _intercept = _untouched;
+      await tester.tap(retry);
+      await _scrollToContact(tester, asha);
+
+      // The list stays when it cannot be loaded again.
+      breakLoading(ApiConfig.contacts);
+      final list = find.descendant(
+          of: find.byType(SplitPage), matching: find.byType(Scrollable));
+      tester.state<ScrollableState>(list).position.jumpTo(0);
+      await tester.pump();
+      final shown = tester.widgetList(find.byType(ListTile)).length;
+      await tester.drag(list, const Offset(0, 400));
+      await waitFor(
+          tester,
+          find.text(
+              'Could not reach the server. Please check your connection.'),
+          timeout: const Duration(seconds: 10));
+      expect(find.byType(ListTile), findsNWidgets(shown));
+      // Lets the message close.
+      await pumpFor(tester, const Duration(seconds: 5));
+    });
 
     testWidgets('the page to pick contacts can be left, or tried again',
         (WidgetTester tester) async {
