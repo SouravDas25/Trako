@@ -193,8 +193,9 @@ class TransactionTile extends StatelessWidget {
       }
     }
 
-    return t.contacts.length > 1
-        ? "${t.category?.name ?? ''} • ${t.contacts.length} contacts"
+    final count = t.contacts.length;
+    return count > 0
+        ? "${t.category?.name ?? ''} • $count ${count == 1 ? 'contact' : 'contacts'}"
         : "${t.category?.name ?? 'Uncategorized'}";
   }
 

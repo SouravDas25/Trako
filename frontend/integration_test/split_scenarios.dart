@@ -777,6 +777,25 @@ void splitScenarios() {
       }
     });
 
+    testWidgets('shows on Home with how many contacts it is',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final contacts = await _createContacts();
+      final expected = {
+        await _createExpense(30, [], []): 'FOOD',
+        await _createExpense(30, [contacts.first], [15]): 'FOOD • 1 contact',
+        await _createExpense(30, contacts, [10, 10]): 'FOOD • 2 contacts',
+      };
+      await bootToHome(tester);
+
+      for (final MapEntry(key: expense, value: text) in expected.entries) {
+        final tile = find.widgetWithText(TransactionTile, expense.name);
+        await waitFor(tester, tile);
+        expect(find.descendant(of: tile, matching: find.text(text)),
+            findsOneWidget);
+      }
+    });
+
     testWidgets('can be read on a narrow phone with long names and high amounts',
         (WidgetTester tester) async {
       _useNarrowViewport(tester);
