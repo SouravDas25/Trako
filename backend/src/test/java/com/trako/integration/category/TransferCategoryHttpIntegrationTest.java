@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class TransferCategoryHttpIntegrationTest extends HttpIntegrationTestBase {
 
     @Test
-    void theCategoryForTransfers_canNeitherBeChangedNorDeleted() throws Exception {
+    void theCategoryForTransfers_canNeitherBeRenamedNorDeleted() throws Exception {
         long cash = create("/api/accounts", Map.of("name", "Cash", "currency", "INR"));
         long bank = create("/api/accounts", Map.of("name", "Bank", "currency", "INR"));
         long transfer = create("/api/transactions", Map.of(
@@ -39,6 +39,10 @@ public class TransferCategoryHttpIntegrationTest extends HttpIntegrationTestBase
         assertThat(call(HttpMethod.DELETE, category, me, null).status()).isEqualTo(400);
 
         assertThat(get(category)).isEqualTo(before);
+
+        // Its type does not matter.
+        assertThat(call(HttpMethod.PUT, category, me, Map.of("name", "TRANSFER", "categoryType", "INCOME")).status())
+                .isEqualTo(200);
     }
 
     @Test

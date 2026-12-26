@@ -86,8 +86,9 @@ public class CategoryController {
         if (!currentUserId.equals(category.getUserId())) {
             return Response.unauthorized();
         }
-        if (TransferService.CATEGORY_NAME.equals(category.getName())) {
-            return Response.badRequest("The category for transfers cannot be changed");
+        if (TransferService.CATEGORY_NAME.equals(category.getName())
+                && !TransferService.CATEGORY_NAME.equals(request.getName().trim())) {
+            return Response.badRequest("The category for transfers cannot be renamed");
         }
         category.setName(request.getName());
         if (request.getCategoryType() != null) {
