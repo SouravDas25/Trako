@@ -2,6 +2,7 @@ package com.trako.repositories;
 
 import com.trako.entities.Account;
 import com.trako.entities.Transaction;
+import com.trako.enums.TransactionDbType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -42,11 +43,9 @@ public class TransactionSearchRepositoryImpl implements TransactionSearchReposit
         CriteriaQuery<Transaction> query = cb.createQuery(Transaction.class);
         Root<Transaction> transaction = query.from(Transaction.class);
 
-        List<Predicate> predicates = buildPredicates(
+        query.where(matches(
                 cb, query, transaction, userId, queryTokens,
-                startDate, endDate, minAmount, maxAmount, accountIds, categoryId);
-
-        query.where(predicates.toArray(new Predicate[0]));
+                startDate, endDate, minAmount, maxAmount, accountIds, categoryId));
         query.orderBy(cb.desc(transaction.get("date")), cb.desc(transaction.get("id")));
 
         TypedQuery<Transaction> typedQuery = entityManager.createQuery(query);
@@ -75,23 +74,55 @@ public class TransactionSearchRepositoryImpl implements TransactionSearchReposit
         CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
         Root<Transaction> transaction = countQuery.from(Transaction.class);
 
-        List<Predicate> predicates = buildPredicates(
-                cb, countQuery, transaction, userId, queryTokens,
-                startDate, endDate, minAmount, maxAmount, accountIds, categoryId);
-
         countQuery.select(cb.count(transaction));
-        countQuery.where(predicates.toArray(new Predicate[0]));
+        countQuery.where(matches(
+                cb, countQuery, transaction, userId, queryTokens,
+                startDate, endDate, minAmount, maxAmount, accountIds, categoryId));
 
         return entityManager.createQuery(countQuery).getSingleResult();
     }
 
     /**
-     * Builds the shared list of predicates used by both search and count queries.
+     * The condition used by both search and count queries. A transfer is stored as two
+     * transactions, so its incoming one only counts if the outgoing one does not match as well.
+     */
+    private Predicate matches(
+            CriteriaBuilder cb,
+            CriteriaQuery<?> query,
+            Root<Transaction> transaction,
+            String userId,
+            List<String> queryTokens,
+            Date startDate,
+            Date endDate,
+            Double minAmount,
+            Double maxAmount,
+            List<Long> accountIds,
+            Long categoryId) {
+
+        Subquery<Long> outgoingQuery = query.subquery(Long.class);
+        Root<Transaction> outgoing = outgoingQuery.from(Transaction.class);
+        List<Predicate> outgoingMatches = buildPredicates(
+                cb, outgoingQuery, outgoing, userId, queryTokens,
+                startDate, endDate, minAmount, maxAmount, accountIds, categoryId);
+        outgoingMatches.add(cb.equal(outgoing.get("transactionType"), TransactionDbType.DEBIT));
+        outgoingMatches.add(cb.equal(outgoing.get("id"), transaction.get("linkedTransactionId")));
+        outgoingMatches.add(cb.equal(outgoing.get("linkedTransactionId"), transaction.get("id")));
+        outgoingQuery.select(outgoing.get("id")).where(outgoingMatches.toArray(new Predicate[0]));
+
+        List<Predicate> predicates = buildPredicates(
+                cb, query, transaction, userId, queryTokens,
+                startDate, endDate, minAmount, maxAmount, accountIds, categoryId);
+        predicates.add(cb.not(cb.exists(outgoingQuery)));
+        return cb.and(predicates.toArray(new Predicate[0]));
+    }
+
+    /**
+     * Builds the list of predicates that a transaction has to fulfill by itself.
      * Includes user authorization, text search, date/amount ranges, and optional filters.
      */
     private List<Predicate> buildPredicates(
             CriteriaBuilder cb,
-            CriteriaQuery<?> query,
+            AbstractQuery<?> query,
             Root<Transaction> transaction,
             String userId,
             List<String> queryTokens,
