@@ -105,6 +105,7 @@ Class | Method | HTTP request | Description
 *AccountsApi* | [**get_my_account_balances**](docs/AccountsApi.md#get_my_account_balances) | **GET** /api/accounts/balances | Get balances for all accounts (derived from transactions)
 *AccountsApi* | [**update5**](docs/AccountsApi.md#update5) | **PUT** /api/accounts/{id} | Update an account
 *AnalyticsApi* | [**get_chart_data**](docs/AnalyticsApi.md#get_chart_data) | **GET** /api/analytics/chart | Get chart data with optional grouping and granularity
+*AuthenticationApi* | [**auth_config**](docs/AuthenticationApi.md#auth_config) | **GET** /api/auth/config | Get the available login methods
 *AuthenticationApi* | [**login**](docs/AuthenticationApi.md#login) | **POST** /api/login | Log in with username and password
 *AuthenticationApi* | [**sign_in**](docs/AuthenticationApi.md#sign_in) | **POST** /api/oauth/token | Sign in with phone number and password
 *BudgetApi* | [**allocate_funds**](docs/BudgetApi.md#allocate_funds) | **POST** /api/budget/allocate | Allocate funds to a category for a month
@@ -165,6 +166,7 @@ Class | Method | HTTP request | Description
 *UserCurrenciesApi* | [**save**](docs/UserCurrenciesApi.md#save) | **POST** /api/user-currencies | Add or update a currency with a manual exchange rate
 *UserCurrenciesApi* | [**save_auto**](docs/UserCurrenciesApi.md#save_auto) | **POST** /api/user-currencies/auto | Add a currency with an automatically fetched exchange rate
 *UsersApi* | [**create**](docs/UsersApi.md#create) | **POST** /api/user/create | Create a new user (admin only)
+*UsersApi* | [**link_identity**](docs/UsersApi.md#link_identity) | **POST** /api/user/{id}/identities | Link a user to a login on the external auth server (admin only)
 *UsersApi* | [**me**](docs/UsersApi.md#me) | **GET** /api/user/me | Get the current user&#39;s profile
 *UsersApi* | [**reset_data**](docs/UsersApi.md#reset_data) | **DELETE** /api/user/data | Reset all user data (accounts, categories, transactions)
 *UsersApi* | [**reset_transactions**](docs/UsersApi.md#reset_transactions) | **DELETE** /api/user/transactions | Reset only transactions for the current user
@@ -179,6 +181,8 @@ Class | Method | HTTP request | Description
  - [AccountSaveRequest](docs/AccountSaveRequest.md)
  - [AllocateFunds200Response](docs/AllocateFunds200Response.md)
  - [AnalyticsResponseDTO](docs/AnalyticsResponseDTO.md)
+ - [AuthConfig200Response](docs/AuthConfig200Response.md)
+ - [AuthConfigResponse](docs/AuthConfigResponse.md)
  - [AuthicationRequest](docs/AuthicationRequest.md)
  - [BudgetAllocationRequestDTO](docs/BudgetAllocationRequestDTO.md)
  - [BudgetCategoryDTO](docs/BudgetCategoryDTO.md)
@@ -192,6 +196,7 @@ Class | Method | HTTP request | Description
  - [Create2200Response](docs/Create2200Response.md)
  - [Delete200Response](docs/Delete200Response.md)
  - [ExchangeRateApiResponse](docs/ExchangeRateApiResponse.md)
+ - [ExternalAuthServer](docs/ExternalAuthServer.md)
  - [GetAll1200Response](docs/GetAll1200Response.md)
  - [GetAll200Response](docs/GetAll200Response.md)
  - [GetAll2200Response](docs/GetAll2200Response.md)
@@ -217,6 +222,7 @@ Class | Method | HTTP request | Description
  - [GetYearlySummaries200Response](docs/GetYearlySummaries200Response.md)
  - [JsonStore](docs/JsonStore.md)
  - [JwtResponse](docs/JwtResponse.md)
+ - [LinkIdentity200Response](docs/LinkIdentity200Response.md)
  - [ListMine200Response](docs/ListMine200Response.md)
  - [LoginRequest](docs/LoginRequest.md)
  - [Me200Response](docs/Me200Response.md)
@@ -230,6 +236,7 @@ Class | Method | HTTP request | Description
  - [StatsResponseDTO](docs/StatsResponseDTO.md)
  - [Transaction](docs/Transaction.md)
  - [TransactionDetailDTO](docs/TransactionDetailDTO.md)
+ - [TransactionFieldChangeDTO](docs/TransactionFieldChangeDTO.md)
  - [TransactionHistoryDTO](docs/TransactionHistoryDTO.md)
  - [TransactionHistoryPageDTO](docs/TransactionHistoryPageDTO.md)
  - [TransactionPeriodSummaryDTO](docs/TransactionPeriodSummaryDTO.md)
@@ -238,10 +245,10 @@ Class | Method | HTTP request | Description
  - [TransactionSearchResultDTO](docs/TransactionSearchResultDTO.md)
  - [TransactionSummaryDTO](docs/TransactionSummaryDTO.md)
  - [TransactionsPageDTO](docs/TransactionsPageDTO.md)
- - [UpdateProfile200Response](docs/UpdateProfile200Response.md)
  - [User](docs/User.md)
  - [UserCurrency](docs/UserCurrency.md)
  - [UserCurrencyRequest](docs/UserCurrencyRequest.md)
+ - [UserIdentityRequest](docs/UserIdentityRequest.md)
  - [UserProfileUpdateRequest](docs/UserProfileUpdateRequest.md)
  - [UserSaveRequest](docs/UserSaveRequest.md)
 

@@ -335,6 +335,7 @@ class TransactionHistoryApi:
     def get_history(
         self,
         id: StrictInt,
+        operation: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -353,6 +354,8 @@ class TransactionHistoryApi:
 
         :param id: (required)
         :type id: int
+        :param operation:
+        :type operation: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -377,6 +380,7 @@ class TransactionHistoryApi:
 
         _param = self._get_history_serialize(
             id=id,
+            operation=operation,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -401,6 +405,7 @@ class TransactionHistoryApi:
     def get_history_with_http_info(
         self,
         id: StrictInt,
+        operation: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -419,6 +424,8 @@ class TransactionHistoryApi:
 
         :param id: (required)
         :type id: int
+        :param operation:
+        :type operation: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -443,6 +450,7 @@ class TransactionHistoryApi:
 
         _param = self._get_history_serialize(
             id=id,
+            operation=operation,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -467,6 +475,7 @@ class TransactionHistoryApi:
     def get_history_without_preload_content(
         self,
         id: StrictInt,
+        operation: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -485,6 +494,8 @@ class TransactionHistoryApi:
 
         :param id: (required)
         :type id: int
+        :param operation:
+        :type operation: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -509,6 +520,7 @@ class TransactionHistoryApi:
 
         _param = self._get_history_serialize(
             id=id,
+            operation=operation,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -528,6 +540,7 @@ class TransactionHistoryApi:
     def _get_history_serialize(
         self,
         id,
+        operation,
         _request_auth,
         _content_type,
         _headers,
@@ -550,6 +563,10 @@ class TransactionHistoryApi:
         if id is not None:
             _path_params['id'] = id
         # process the query parameters
+        if operation is not None:
+            
+            _query_params.append(('operation', operation))
+            
         # process the header parameters
         # process the form parameters
         # process the body parameter

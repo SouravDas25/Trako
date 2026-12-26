@@ -31,10 +31,12 @@ class Split(BaseModel):
     transaction_id: StrictInt = Field(alias="transactionId")
     user_id: StrictStr = Field(alias="userId")
     amount: Union[StrictFloat, StrictInt]
+    weight: Optional[Union[StrictFloat, StrictInt]] = None
+    total_weight: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, alias="totalWeight")
     settled_at: Optional[datetime] = Field(default=None, alias="settledAt")
     is_settled: Optional[StrictInt] = Field(default=None, alias="isSettled")
     contact_id: Optional[StrictInt] = Field(default=None, alias="contactId")
-    __properties: ClassVar[List[str]] = ["id", "transactionId", "userId", "amount", "settledAt", "isSettled", "contactId"]
+    __properties: ClassVar[List[str]] = ["id", "transactionId", "userId", "amount", "weight", "totalWeight", "settledAt", "isSettled", "contactId"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -91,6 +93,8 @@ class Split(BaseModel):
             "transactionId": obj.get("transactionId"),
             "userId": obj.get("userId"),
             "amount": obj.get("amount"),
+            "weight": obj.get("weight"),
+            "totalWeight": obj.get("totalWeight"),
             "settledAt": obj.get("settledAt"),
             "isSettled": obj.get("isSettled"),
             "contactId": obj.get("contactId")

@@ -15,6 +15,7 @@ Name | Type | Description | Notes
 **original_currency** | **str** |  | [optional] 
 **var_date** | **datetime** |  | [optional] 
 **transaction_type** | **int** |  | [optional] 
+**changes** | [**List[TransactionFieldChangeDTO]**](TransactionFieldChangeDTO.md) |  | [optional] 
 
 ## Example
 

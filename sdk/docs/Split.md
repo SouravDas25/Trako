@@ -9,6 +9,8 @@ Name | Type | Description | Notes
 **transaction_id** | **int** |  | 
 **user_id** | **str** |  | 
 **amount** | **float** |  | 
+**weight** | **float** |  | [optional] 
+**total_weight** | **float** |  | [optional] 
 **settled_at** | **datetime** |  | [optional] 
 **is_settled** | **int** |  | [optional] 
 **contact_id** | **int** |  | [optional] 

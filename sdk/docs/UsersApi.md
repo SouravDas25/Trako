@@ -5,6 +5,7 @@ All URIs are relative to *http://localhost:8080*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**create**](UsersApi.md#create) | **POST** /api/user/create | Create a new user (admin only)
+[**link_identity**](UsersApi.md#link_identity) | **POST** /api/user/{id}/identities | Link a user to a login on the external auth server (admin only)
 [**me**](UsersApi.md#me) | **GET** /api/user/me | Get the current user&#39;s profile
 [**reset_data**](UsersApi.md#reset_data) | **DELETE** /api/user/data | Reset all user data (accounts, categories, transactions)
 [**reset_transactions**](UsersApi.md#reset_transactions) | **DELETE** /api/user/transactions | Reset only transactions for the current user
@@ -72,6 +73,85 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**Create200Response**](Create200Response.md)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+### HTTP response details
+
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+**200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **link_identity**
+> LinkIdentity200Response link_identity(id, user_identity_request)
+
+Link a user to a login on the external auth server (admin only)
+
+### Example
+
+* Bearer (JWT) Authentication (bearerAuth):
+
+```python
+import tracko_sdk
+from tracko_sdk.models.link_identity200_response import LinkIdentity200Response
+from tracko_sdk.models.user_identity_request import UserIdentityRequest
+from tracko_sdk.rest import ApiException
+from pprint import pprint
+
+# Defining the host is optional and defaults to http://localhost:8080
+# See configuration.py for a list of all supported configuration parameters.
+configuration = tracko_sdk.Configuration(
+    host = "http://localhost:8080"
+)
+
+# The client must configure the authentication and authorization parameters
+# in accordance with the API server security policy.
+# Examples for each auth method are provided below, use the example that
+# satisfies your auth use case.
+
+# Configure Bearer authorization (JWT): bearerAuth
+configuration = tracko_sdk.Configuration(
+    access_token = os.environ["BEARER_TOKEN"]
+)
+
+# Enter a context with an instance of the API client
+with tracko_sdk.ApiClient(configuration) as api_client:
+    # Create an instance of the API class
+    api_instance = tracko_sdk.UsersApi(api_client)
+    id = 'id_example' # str | 
+    user_identity_request = tracko_sdk.UserIdentityRequest() # UserIdentityRequest | 
+
+    try:
+        # Link a user to a login on the external auth server (admin only)
+        api_response = api_instance.link_identity(id, user_identity_request)
+        print("The response of UsersApi->link_identity:\n")
+        pprint(api_response)
+    except Exception as e:
+        print("Exception when calling UsersApi->link_identity: %s\n" % e)
+```
+
+
+
+### Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **id** | **str**|  | 
+ **user_identity_request** | [**UserIdentityRequest**](UserIdentityRequest.md)|  | 
+
+### Return type
+
+[**LinkIdentity200Response**](LinkIdentity200Response.md)
 
 ### Authorization
 
@@ -455,7 +535,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **update_profile**
-> UpdateProfile200Response update_profile(user_profile_update_request)
+> LinkIdentity200Response update_profile(user_profile_update_request)
 
 Update the current user's profile
 
@@ -465,7 +545,7 @@ Update the current user's profile
 
 ```python
 import tracko_sdk
-from tracko_sdk.models.update_profile200_response import UpdateProfile200Response
+from tracko_sdk.models.link_identity200_response import LinkIdentity200Response
 from tracko_sdk.models.user_profile_update_request import UserProfileUpdateRequest
 from tracko_sdk.rest import ApiException
 from pprint import pprint
@@ -512,7 +592,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**UpdateProfile200Response**](UpdateProfile200Response.md)
+[**LinkIdentity200Response**](LinkIdentity200Response.md)
 
 ### Authorization
 

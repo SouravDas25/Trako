@@ -30,7 +30,7 @@ class User(BaseModel):
     """ # noqa: E501
     id: Optional[StrictStr] = None
     name: Optional[StrictStr] = None
-    phone_no: StrictStr = Field(alias="phoneNo")
+    phone_no: Optional[StrictStr] = Field(default=None, alias="phoneNo")
     email: Optional[StrictStr] = None
     profile_pic: Optional[StrictStr] = Field(default=None, alias="profilePic")
     global_id: Optional[StrictStr] = Field(default=None, alias="globalId")
@@ -40,9 +40,9 @@ class User(BaseModel):
     created_at: Optional[datetime] = Field(default=None, alias="createdAt")
     updated_at: Optional[datetime] = Field(default=None, alias="updatedAt")
     secondary_currencies: Optional[List[UserCurrency]] = Field(default=None, alias="secondaryCurrencies")
-    shadow: Optional[StrictBool] = None
     admin: Optional[StrictBool] = None
-    __properties: ClassVar[List[str]] = ["id", "name", "phoneNo", "email", "profilePic", "globalId", "baseCurrency", "isShadow", "isAdmin", "createdAt", "updatedAt", "secondaryCurrencies", "shadow", "admin"]
+    shadow: Optional[StrictBool] = None
+    __properties: ClassVar[List[str]] = ["id", "name", "phoneNo", "email", "profilePic", "globalId", "baseCurrency", "isShadow", "isAdmin", "createdAt", "updatedAt", "secondaryCurrencies", "admin", "shadow"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -114,8 +114,8 @@ class User(BaseModel):
             "createdAt": obj.get("createdAt"),
             "updatedAt": obj.get("updatedAt"),
             "secondaryCurrencies": [UserCurrency.from_dict(_item) for _item in obj["secondaryCurrencies"]] if obj.get("secondaryCurrencies") is not None else None,
-            "shadow": obj.get("shadow"),
-            "admin": obj.get("admin")
+            "admin": obj.get("admin"),
+            "shadow": obj.get("shadow")
         })
         return _obj
 

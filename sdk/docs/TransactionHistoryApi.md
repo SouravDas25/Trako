@@ -91,7 +91,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **get_history**
-> GetHistory200Response get_history(id)
+> GetHistory200Response get_history(id, operation=operation)
 
 Get a transaction's change history
 
@@ -126,10 +126,11 @@ with tracko_sdk.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = tracko_sdk.TransactionHistoryApi(api_client)
     id = 56 # int | 
+    operation = 'operation_example' # str |  (optional)
 
     try:
         # Get a transaction's change history
-        api_response = api_instance.get_history(id)
+        api_response = api_instance.get_history(id, operation=operation)
         print("The response of TransactionHistoryApi->get_history:\n")
         pprint(api_response)
     except Exception as e:
@@ -144,6 +145,7 @@ with tracko_sdk.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**|  | 
+ **operation** | **str**|  | [optional] 
 
 ### Return type
 

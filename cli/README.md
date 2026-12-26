@@ -110,8 +110,12 @@ trako transaction transfer \
   --from-account-id 1 --to-account-id 2 \
   --amount 100 --name "Savings transfer"
 
+# USER_ID is the "id" from: trako user me --raw
 trako split create \
-  --transaction-id 1 --contact-id 1 --amount 50
+  --transaction-id 1 --user-id USER_ID --contact-id 1 --amount 50
+trako split create \
+  --transaction-id 1 --user-id USER_ID --contact-id 2 \
+  --weight 1 --total-weight 4             # 1 of 4 parts of the transaction
 trako split unsettled                     # View unsettled splits
 trako split settle 1                      # Mark as settled
 ```

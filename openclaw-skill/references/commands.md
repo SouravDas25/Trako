@@ -199,6 +199,8 @@ trako contact list --raw
 trako split list --raw                              # All splits
 trako split unsettled --raw                         # Unsettled only
 trako split create --transaction-id <ID> --user-id "<uid>" --amount <NUMBER> [--contact-id <ID>] --raw
+# By weight: the amount is calculated. TOTAL is everyone's weights together, including the user's own
+trako split create --transaction-id <ID> --user-id "<uid>" --weight <NUMBER> --total-weight <TOTAL> [--contact-id <ID>] --raw
 trako split settle <ID>                             # ⚠️ Interactive confirmation
 trako split for-transaction <TRANSACTION_ID> --raw
 trako split for-contact <CONTACT_ID> --raw

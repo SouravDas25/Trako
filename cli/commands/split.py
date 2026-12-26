@@ -34,6 +34,7 @@ def list(raw: bool = typer.Option(False, "--raw", help="Output raw JSON")):
             table.add_column("ID", justify="right", style="cyan")
             table.add_column("Transaction", justify="right", style="yellow")
             table.add_column("Amount", justify="right", style="green")
+            table.add_column("Weight", justify="right")
             table.add_column("Contact", style="blue")
             table.add_column("Settled", justify="center", style="magenta")
 
@@ -42,6 +43,7 @@ def list(raw: bool = typer.Option(False, "--raw", help="Output raw JSON")):
                     str(s.id or ""),
                     str(s.transaction_id or ""),
                     f"{float(s.amount or 0):.2f}",
+                    f"{s.weight:g} of {s.total_weight:g}" if s.weight and s.total_weight else "",
                     str(s.contact_id or ""),
                     "✓" if s.is_settled else "✗"
                 )
@@ -82,23 +84,41 @@ def get(
 def create(
     transaction_id: int = typer.Option(..., "--transaction-id", help="Transaction ID"),
     user_id: str = typer.Option(..., "--user-id", help="User ID"),
-    amount: float = typer.Option(..., "--amount", "-a", help="Split amount"),
+    amount: Optional[float] = typer.Option(
+        None, "--amount", "-a", help="Split amount. Calculated if the weights are given"),
     contact_id: Optional[int] = typer.Option(None, "--contact-id", help="Contact ID"),
+    weight: Optional[float] = typer.Option(None, "--weight", help="The contact's part of the total weight"),
+    total_weight: Optional[float] = typer.Option(
+        None, "--total-weight", help="The weights of everyone together, including your own"),
     raw: bool = typer.Option(False, "--raw", help="Output raw JSON"),
 ):
-    """Create a new split."""
+    """Create a new split, by amount or by weight."""
+    if (weight is None) != (total_weight is None):
+        print_error("Give both --weight and --total-weight, or neither")
+        raise typer.Exit(1)
+    if weight is None and amount is None:
+        print_error("Give --amount, or --weight and --total-weight")
+        raise typer.Exit(1)
+    if weight is not None and not 0 < weight <= total_weight:
+        print_error("--weight has to be more than 0, and no more than --total-weight")
+        raise typer.Exit(1)
+
     base_url, token = get_config_for_api()
 
     try:
-        split = Split(
-            transaction_id=transaction_id,
-            user_id=user_id,
-            amount=amount,
-            contact_id=contact_id
-        )
-
         with spinner(f"Creating split for transaction {transaction_id}..."):
             with get_api_client(base_url, token) as client:
+                if amount is None:
+                    transaction = unwrap_envelope(tracko_sdk.TransactionsApi(client).get_by_id(id=transaction_id))
+                    amount = transaction.amount * weight / total_weight
+                split = Split(
+                    transaction_id=transaction_id,
+                    user_id=user_id,
+                    amount=amount,
+                    weight=weight,
+                    total_weight=total_weight,
+                    contact_id=contact_id
+                )
                 result = unwrap_envelope(tracko_sdk.SplitsApi(client).create2(split))
 
         if raw:
