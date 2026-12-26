@@ -44,6 +44,10 @@ public class SplitHttpIntegrationTest {
      * Seeded by GlobalStartupSeeder in the dev and test profiles.
      */
     private static final String ADMIN_EMAIL = "admin@mail.com";
+    /**
+     * The key in {@link #splitsByContact()} of a split without a contact.
+     */
+    private static final long NO_CONTACT = 0;
 
     @Autowired
     private TestRestTemplate http;
@@ -227,6 +231,25 @@ public class SplitHttpIntegrationTest {
         assertThat(binas.path("isSettled").asInt()).isZero();
     }
 
+    @Test
+    void restoringATransaction_leavesOutTheSplitsOfDeletedContacts() throws Exception {
+        createSplit(asha, 300, 1.0, 4.0);
+        long binas = createSplit(bina, 450.50, null, null);
+        call(HttpMethod.PATCH, "/api/splits/settle/" + binas, me, null);
+        create("/api/splits", split(dinner, null, 100.0, null, null));
+        assertThat(call(HttpMethod.DELETE, "/api/transactions/" + dinner, me, null).status()).isEqualTo(200);
+        assertThat(call(HttpMethod.DELETE, "/api/contacts/" + asha, me, null).status()).isEqualTo(200);
+
+        revertLatest("DELETE");
+
+        assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(1200);
+        Map<Long, JsonNode> restored = splitsByContact();
+        assertThat(restored).containsOnlyKeys(bina, NO_CONTACT);
+        assertThat(restored.get(bina).path("amount").asDouble()).isEqualTo(450.50);
+        assertThat(restored.get(bina).path("isSettled").asInt()).isEqualTo(1);
+        assertThat(restored.get(NO_CONTACT).path("amount").asDouble()).isEqualTo(100);
+    }
+
     // --------------------------------------------------------------- refusing
 
     @ParameterizedTest(name = "amount {0}, weight {1} of {2}")
@@ -374,6 +397,27 @@ public class SplitHttpIntegrationTest {
 
     private long createSplit(long contactId, double amount, Double weight, Double totalWeight) throws Exception {
         return create("/api/splits", split(dinner, contactId, amount, weight, totalWeight));
+    }
+
+    /**
+     * The splits of the dinner. Fails if a contact has more than one.
+     */
+    private Map<Long, JsonNode> splitsByContact() throws Exception {
+        Map<Long, JsonNode> byContact = new HashMap<>();
+        for (JsonNode split : get("/api/splits/transaction/" + dinner)) {
+            assertThat(byContact.put(split.path("contactId").asLong(), split)).isNull();
+        }
+        return byContact;
+    }
+
+    /**
+     * Undoes the last change of the dinner that was an {@code operation}.
+     */
+    private void revertLatest(String operation) throws Exception {
+        long historyId = get("/api/transactions/" + dinner + "/history?operation=" + operation)
+                .get(0).path("id").asLong();
+        assertThat(call(HttpMethod.POST, "/api/transactions/history/" + historyId + "/revert", me, null).status())
+                .isEqualTo(200);
     }
 
     private long create(String path, Object body) throws Exception {

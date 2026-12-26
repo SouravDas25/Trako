@@ -14,6 +14,7 @@ import com.trako.entities.TransactionHistory;
 import com.trako.enums.HistoryOperation;
 import com.trako.enums.TransactionDbType;
 import com.trako.exceptions.NotFoundException;
+import com.trako.repositories.ContactRepository;
 import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.TransactionRepository;
@@ -55,6 +56,9 @@ public class TransactionHistoryService {
 
     @Autowired
     private SplitRepository splitRepository;
+
+    @Autowired
+    private ContactRepository contactRepository;
 
     @Autowired
     private TransactionValidationService validationService;
@@ -330,6 +334,9 @@ public class TransactionHistoryService {
             );
             if (snapshot.splits() != null) {
                 for (SplitSnapshot ss : snapshot.splits()) {
+                    if (ss.contactId() != null && contactRepository.findByIdAndUserId(ss.contactId(), userId).isEmpty()) {
+                        continue; // The contact was deleted since, so there is nobody who owes this.
+                    }
                     Split split = new Split();
                     split.setTransactionId(snapshot.id());
                     split.setUserId(ss.userId());
