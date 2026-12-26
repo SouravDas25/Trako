@@ -81,11 +81,7 @@ class AccountPageState extends AsyncLoadState<AccountPage> {
     if (mounted) await refresh();
   }
 
-  @override
-  Widget completeWidget(BuildContext context) {
-    final balances = this.balances;
-    return Scaffold(
-      appBar: AppBar(
+  AppBar _titleBar() => AppBar(
         title: Text("Accounts"),
         centerTitle: true,
         actions: [
@@ -97,7 +93,17 @@ class AccountPageState extends AsyncLoadState<AccountPage> {
             },
           ),
         ],
-      ),
+      );
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
+  @override
+  Widget completeWidget(BuildContext context) {
+    final balances = this.balances;
+    return Scaffold(
+      appBar: _titleBar(),
       body: SmartRefresher(
         controller: refreshController,
         enablePullDown: true,

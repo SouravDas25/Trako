@@ -1365,14 +1365,34 @@ void splitScenarios() {
       await openAndLeave(tester, ApiConfig.splits,
           await _scrollToContact(tester, asha), asha.name);
     });
+
+    for (final (title, path) in [
+      ('Accounts', ApiConfig.accounts),
+      ('Categories', ApiConfig.categories),
+      ('Contacts', ApiConfig.contacts),
+    ]) {
+      testWidgets('the page $title in the settings can be left',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        await bootToHome(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        final entry = find.text(title);
+        await waitFor(tester, entry);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        await openAndLeave(tester, path, entry, title);
+      });
+    }
   });
 
   group('After a failed load', () {
     _setUpIntercept();
 
-    /// Lets every request for something under [path] fail.
+    /// Lets every request for something under [path] fail, but not so fast that
+    /// nobody sees the page loading.
     void breakLoading(String path) => _intercept = (request) async {
-          if (request.path.startsWith(path)) request.baseUrl = _deadServer;
+          if (!request.path.startsWith(path)) return;
+          await Future.delayed(const Duration(seconds: 1));
+          request.baseUrl = _deadServer;
         };
     final retry = find.text('Retry');
 
@@ -1571,6 +1591,81 @@ void splitScenarios() {
         await expectSettled(tester, asha, 2);
         await pumpFor(tester, const Duration(seconds: 5));
       });
+
+      testWidgets('the $where leave a payment from before as it is',
+          (WidgetTester tester) async {
+        _usePhoneViewport(tester);
+        final [asha] = await _createContacts(['Asha']);
+        final paid = await _createExpense(90, [], []);
+        await sl<SplitRepository>().create(Split()
+          ..transactionId = paid.id!
+          ..contactId = asha.id
+          ..amount = 45
+          ..isSettled = 1
+          ..settledAt = DateTime.utc(2026, 1, 5, 10));
+        final paidAt = await _paidAt(paid.id!, asha);
+        expect(paidAt, startsWith('2026-01-05'));
+        for (final amount in [10.0, 20.0]) {
+          await _createExpense(90, [asha], [amount]);
+        }
+        await bootToHome(tester);
+        await tester.tap(find.byTooltip('Splits'));
+        await tester.tap(await _scrollToContact(tester, asha));
+        await waitFor(tester, find.text('Pending'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+
+        var changes = 0;
+        _intercept = (request) async {
+          if (request.method == 'PATCH') changes++;
+        };
+        await choose(tester, settle);
+        await pumpFor(tester, const Duration(seconds: 2));
+        await expectSettled(tester, asha, 3);
+        expect(await _paidAt(paid.id!, asha), paidAt);
+        // The app does not even ask to settle that one again.
+        expect(changes, 2);
+      });
     }
+
+    testWidgets('a tap on a split says so if it cannot be changed',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts(['Asha']);
+      final expense = await _createExpense(90, [asha], [45]);
+      await bootToHome(tester);
+      await tester.tap(find.byTooltip('Splits'));
+      await tester.tap(await _scrollToContact(tester, asha));
+      final row = find.widgetWithText(ListTile, expense.name);
+      await waitFor(tester, row);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+
+      for (final (before, after) in [
+        ('Pending', 'Settled'),
+        ('Settled', 'Pending'),
+      ]) {
+        Finder state(String text) =>
+            find.descendant(of: row, matching: find.text(text));
+
+        // Without a connection, the splits cannot be loaded again either.
+        _intercept = (request) async => request.baseUrl = _deadServer;
+        await tester.tap(row);
+        await waitFor(
+            tester,
+            find.text(
+                'Could not reach the server. Please check your connection.'),
+            timeout: const Duration(seconds: 10));
+        expect(state(before), findsOneWidget);
+        // Lets the message close.
+        await pumpFor(tester, const Duration(seconds: 5));
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+
+        _intercept = _untouched;
+        await tester.tap(row);
+        await waitFor(tester, state(after));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        final [split] = await _savedSplits(expense.id!, [asha]);
+        expect(split.isSettled, after == 'Settled' ? 1 : 0);
+      }
+    });
   });
 }

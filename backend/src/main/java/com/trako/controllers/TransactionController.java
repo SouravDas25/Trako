@@ -135,6 +135,8 @@ public class TransactionController {
      * GET /api/transactions/search
      * Searches transactions across all time periods using free-text query with fuzzy matching.
      * Supports optional filters for date range, amount range, accounts, and category.
+     * A transfer is found once and labeled as type=TRANSFER, like in {@link #getAll}: its outgoing
+     * side, or the incoming one if only that matches.
      */
     @Operation(summary = "Search transactions across all time periods")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = TransactionSearchResultDTO.class)))

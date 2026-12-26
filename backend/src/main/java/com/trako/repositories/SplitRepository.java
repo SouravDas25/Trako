@@ -31,8 +31,12 @@ public interface SplitRepository extends JpaRepository<Split, Long>, JpaSpecific
 
     boolean existsByContactId(Long contactId);
 
+    /**
+     * Leaves a split alone that is settled already, so that it keeps the date of its payment.
+     */
     @Modifying
-    @Query("UPDATE Split s SET s.isSettled = 1, s.settledAt = CURRENT_TIMESTAMP WHERE s.id = ?1")
+    @Query("UPDATE Split s SET s.isSettled = 1, s.settledAt = CURRENT_TIMESTAMP " +
+            "WHERE s.id = ?1 AND (s.isSettled IS NULL OR s.isSettled <> 1)")
     void settleSplit(Long splitId);
 
     @Modifying

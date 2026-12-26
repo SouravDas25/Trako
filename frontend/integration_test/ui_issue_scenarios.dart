@@ -711,6 +711,52 @@ void uiIssueScenarios() {
       });
     });
 
+    testWidgets('a transfer is once in Search, and looks like on Home',
+        (WidgetTester tester) async {
+      useTallViewport(tester);
+      await sl<AuthService>()
+          .signInBasic(username: seedEmail, password: seedPassword);
+      final accounts = sl<AccountRepository>();
+      final transactions = sl<TransactionRepository>();
+      final cash = (await accounts.getAllAccounts())
+          .firstWhere((a) => a.name == 'Cash');
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final bank = await accounts.createAccount('E2E Bank $id', cash.currency);
+      final transfer = await transactions.create(Transaction.defaultObject()
+        ..transactionType = TransactionType.TRANSFER
+        ..name = 'E2E Transfer $id'
+        ..accountId = cash.id!
+        ..toAccountId = bank.id
+        ..originalCurrency = cash.currency
+        ..originalAmount = 10
+        ..exchangeRate = 1);
+      // Other tests expect "Cash" to be the only account.
+      addTearDown(() async {
+        await transactions.deleteById(transfer.id!);
+        await accounts.deleteAccount(bank.id!);
+      });
+      await bootToHome(tester);
+
+      Color? colorIn(Finder tile) => tester
+          .widget<AmountText>(
+              find.descendant(of: tile, matching: find.byType(AmountText)))
+          .color;
+      await waitFor(tester, _tile(transfer.name));
+      final onHome = colorIn(_tile(transfer.name));
+
+      await tester.tap(find.byTooltip('Search'));
+      final field = find.widgetWithText(TextField, 'Search transactions...');
+      await waitFor(tester, field);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.enterText(field, '$id');
+      final hit = _searchTile(transfer.name);
+      await waitFor(tester, hit);
+      expect(hit, findsOneWidget);
+      expect(colorIn(hit), onHome);
+      expect(find.descendant(of: hit, matching: find.textContaining('Cash')),
+          findsOneWidget);
+    });
+
     group('on a phone', () {
       testWidgets('all of the Stats filters are in view',
           (WidgetTester tester) async {

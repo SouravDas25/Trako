@@ -58,13 +58,16 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
     });
   }
 
+  AppBar _titleBar() => AppBar(title: Text("Contacts"), centerTitle: true);
+
+  @override
+  Widget loadingWidget(BuildContext context) =>
+      Scaffold(appBar: _titleBar(), body: super.loadingWidget(context));
+
   @override
   Widget completeWidget(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text("Contacts"),
-        centerTitle: true,
-      ),
+      appBar: _titleBar(),
       body: ListView.builder(
         itemBuilder: (context, i) {
           final c = contacts[i];

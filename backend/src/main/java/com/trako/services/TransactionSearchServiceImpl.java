@@ -4,6 +4,7 @@ import com.trako.dtos.*;
 import com.trako.entities.Account;
 import com.trako.entities.Category;
 import com.trako.entities.Transaction;
+import com.trako.enums.TransactionDbType;
 import com.trako.models.ScoredTransaction;
 import com.trako.repositories.AccountRepository;
 import com.trako.repositories.CategoryRepository;
@@ -124,6 +125,9 @@ public class TransactionSearchServiceImpl implements TransactionSearchService {
             // Create TransactionDetailDTO
             TransactionDetailDTO detailDTO = new TransactionDetailDTO(
                     transaction, category, account, Collections.emptyList());
+            if (transaction.getLinkedTransactionId() != null) {
+                detailDTO.setTransactionType(TransactionDbType.TRANSFER_RENDERING_VALUE);
+            }
 
             // Generate highlights for matched fields
             Map<String, String> highlights = new LinkedHashMap<>();
