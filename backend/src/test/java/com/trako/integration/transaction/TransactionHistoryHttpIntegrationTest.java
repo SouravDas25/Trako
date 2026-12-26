@@ -170,6 +170,36 @@ public class TransactionHistoryHttpIntegrationTest extends HttpIntegrationTestBa
         assertThat(latestChanges(lunch)).isEqualTo(Map.of("Account", "Deleted account > Bank"));
     }
 
+    // ------------------------------------------------------------------ links
+
+    /**
+     * Only the backend links transactions, when it creates the two halves of a transfer.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void aLinkInTheRequest_isIgnored(int type) throws Exception {
+        long salary = create("/api/transactions", expense("Salary"));
+        Person somebodyElse = me;
+        me = createPerson();
+        createAccountsAndCategories();
+        long rent = create("/api/transactions", expense("Rent"));
+
+        for (long other : List.of(rent, salary)) {
+            Map<String, Object> request = new HashMap<>(expense("Lunch"));
+            request.put("transactionType", type);
+            request.put("linkedTransactionId", other);
+            long lunch = create("/api/transactions", request);
+
+            assertThat(get("/api/transactions/" + lunch).path("linkedTransactionId").isNull()).isTrue();
+            update(lunch, Map.of("originalAmount", 200));
+            delete(lunch);
+        }
+
+        assertThat(get("/api/transactions/" + rent).path("name").asText()).isEqualTo("Rent");
+        me = somebodyElse;
+        assertThat(get("/api/transactions/" + salary).path("name").asText()).isEqualTo("Salary");
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Map<String, Object> expense(String name) {

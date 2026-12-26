@@ -40,7 +40,6 @@ public class DebitTransactionService {
         transaction.setOriginalAmount(request.originalAmount());
         transaction.setOriginalCurrency(request.originalCurrency());
         transaction.setExchangeRate(exchangeRate);
-        transaction.setLinkedTransactionId(request.linkedTransactionId());
 
         return saveForUser(userId, transaction);
     }
