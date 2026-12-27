@@ -1,5 +1,5 @@
-import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
@@ -119,7 +119,8 @@ class _SelectBackendContactList
   Widget completeWidget(BuildContext context) {
     ListTile buildListTile(_CustomContact customContact) {
       return ListTile(
-        leading: WidgetUtil.textAvatar(customContact.contact.name),
+        leading: InitialsAvatar(customContact.contact.name,
+            size: 40, isMuted: true),
         title: Text(customContact.contact.name),
         subtitle: Text(
           customContact.contact.phoneNo.isNotEmpty
@@ -167,7 +168,8 @@ class _SelectBackendContactList
         child: Row(
             children: selectedContacts
                 .map((cc) => Chip(
-                      avatar: WidgetUtil.textAvatar(cc.contact.name),
+                      avatar: InitialsAvatar(cc.contact.name,
+                          size: 40, isMuted: true),
                       onDeleted: () => onCheckBoxHit(cc, false),
                       label: Text(cc.contact.name),
                     ))

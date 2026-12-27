@@ -6,6 +6,7 @@ import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/ContactDialog.dart';
 import 'package:tracko/component/FLushDialog.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/component/screen.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
@@ -76,7 +77,7 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
               margin: EdgeInsets.all(2),
               child: ListTile(
                 contentPadding: EdgeInsets.all(8),
-                leading: WidgetUtil.textAvatar(c.name),
+                leading: InitialsAvatar(c.name, size: 40, isMuted: true),
                 title: Text(
                   c.name,
                   style: WidgetUtil.defaultTextStyle(),

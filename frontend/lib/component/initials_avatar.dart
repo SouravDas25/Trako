@@ -11,6 +11,11 @@ class InitialsAvatar extends StatelessWidget {
   /// Whether to show only the first letter.
   final bool isShort;
 
+  /// Whether to use the calmer colours of the lists of contacts and categories.
+  /// Those have only one size of letters, so [fontSize] and [hasShadow] do not
+  /// count then.
+  final bool isMuted;
+
   const InitialsAvatar(
     this.name, {
     super.key,
@@ -18,6 +23,7 @@ class InitialsAvatar extends StatelessWidget {
     this.fontSize = 13,
     this.hasShadow = false,
     this.isShort = false,
+    this.isMuted = false,
   });
 
   String get _initials {
@@ -29,6 +35,12 @@ class InitialsAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMuted) {
+      return CircleAvatar(
+        radius: size / 2,
+        child: Text(_initials, style: const TextStyle(color: Colors.white)),
+      );
+    }
     final theme = Theme.of(context);
     return Container(
       width: size,

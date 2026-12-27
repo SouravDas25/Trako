@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/models/contact.dart';
 
 /// Contacts that can be added to a split with one tap.
@@ -28,18 +28,7 @@ class FrequentSplitters extends StatelessWidget {
 
   Widget _chip(ThemeData theme, Contact contact) {
     return ActionChip(
-      avatar: CircleAvatar(
-        radius: 14,
-        backgroundColor: theme.primaryColor,
-        child: Text(
-          CommonUtil.getInitials(contact.name),
-          style: TextStyle(
-            color: theme.colorScheme.onPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 10,
-          ),
-        ),
-      ),
+      avatar: InitialsAvatar(contact.name, size: 28, fontSize: 10),
       label: Text(contact.name, style: const TextStyle(fontSize: 12)),
       backgroundColor: theme.cardColor,
       shape: RoundedRectangleBorder(

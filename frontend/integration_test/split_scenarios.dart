@@ -1384,6 +1384,63 @@ void splitScenarios() {
     }
   });
 
+  // The backend keeps the space, and the circle shows the first letter.
+  group('A contact whose name starts with a space is shown', () {
+    Future<void> expectRow(
+        WidgetTester tester, String name, String initial) async {
+      await tester.scrollUntilVisible(find.text(name), 500,
+          scrollable: find.byType(Scrollable).last);
+      expect(
+          find.descendant(
+              of: find.widgetWithText(ListTile, name),
+              matching: find.text(initial)),
+          findsOneWidget);
+    }
+
+    testWidgets('on the page Contacts', (WidgetTester tester) async {
+      final [asha] = await _createContacts([' Asha']);
+      addTearDown(() => sl<ContactRepository>().delete(asha.id!));
+      _usePhoneViewport(tester);
+      await bootToHome(tester);
+      await tester.tap(find.byTooltip('Settings'));
+      await waitFor(tester, find.text('Contacts'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.text('Contacts'));
+      await waitFor(tester, find.byType(ListTile));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await expectRow(tester, asha.name, 'A');
+    });
+
+    testWidgets('where a contact is added to a split',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts([' Asha']);
+      addTearDown(() => sl<ContactRepository>().delete(asha.id!));
+      await bootToHome(tester);
+      await tester.tap(find.byKey(const Key('home_add_button')));
+
+      final chip = find.widgetWithText(ActionChip, asha.name);
+      await waitFor(tester, chip);
+      expect(
+          find.descendant(of: chip, matching: find.text('A')), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      final search = find.widgetWithText(TextField, 'Search Contacts');
+      await waitFor(tester, search);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await _tapAndEnter(tester, search, asha.name.trim());
+      await pumpFor(tester, const Duration(milliseconds: 300));
+      await expectRow(tester, asha.name, 'A');
+      await tester.tap(find.byType(Checkbox));
+      await pumpFor(tester, const Duration(milliseconds: 300));
+      expect(
+          find.descendant(
+              of: find.widgetWithText(Chip, asha.name),
+              matching: find.text('A')),
+          findsOneWidget);
+    });
+  });
+
   group('After a failed load', () {
     _setUpIntercept();
 

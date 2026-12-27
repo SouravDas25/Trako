@@ -4,6 +4,7 @@ import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/CategoryDialog.dart';
 import 'package:tracko/component/FLushDialog.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/component/screen.dart';
 import 'package:tracko/controllers/CategoryController.dart';
 import 'package:tracko/models/category.dart';
@@ -91,7 +92,8 @@ class _category_page extends AsyncLoadState<CategoryPage> {
                 margin: EdgeInsets.all(2),
                 child: ListTile(
                   contentPadding: EdgeInsets.all(8),
-                  leading: WidgetUtil.textAvatar(categories[i].name),
+                  leading:
+                      InitialsAvatar(categories[i].name, size: 40, isMuted: true),
                   title: Text(
                     categories[i].name,
                     style: WidgetUtil.defaultTextStyle(),
