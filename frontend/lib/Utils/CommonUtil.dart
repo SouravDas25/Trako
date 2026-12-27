@@ -87,6 +87,10 @@ class CommonUtil {
     return formatted;
   }
 
+  /// The number in an amount field, or 0 if there is none.
+  static double parseAmount(String text) =>
+      double.tryParse(text.replaceAll(",", "")) ?? 0.0;
+
   /// Formats an amount with a specific currency code, using the same logic as
   /// [toCurrency] but allowing the caller to override the currency.
   static String toCurrencyWithCurrency(double amount, String currencyCode) {

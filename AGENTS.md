@@ -156,7 +156,7 @@ Liquibase manages schema via `backend/src/main/resources/db/changelog/db.changel
 - **HTTP**: `dio` client wrapped in `ApiClient` service
 - **API config**: `frontend/lib/config/api_config.dart` — base URL configurable at runtime (stored in `SharedPreferences`); Android emulator uses `10.0.2.2:8080`
 - **Repositories**: One repository class per domain entity in `frontend/lib/repositories/`
-- **State**: Page-level stateful widgets; no global state manager. Larger pages keep their state and logic in a `ChangeNotifier` in the page's own `controllers/` folder (e.g. `stats_page`, `smart_add_item`), and their parts in `components/`
+- **State**: Page-level stateful widgets; no global state manager. Larger pages keep their state and logic in a `ChangeNotifier` in the page's own `controllers/` folder (e.g. `stats_page`, `smart_add_item`), and their parts in `components/`. Keep a `build` method under about 100 lines: move a part that has a name of its own into a widget there
 - **Logs**: `AppLog` (`frontend/lib/Utils/AppLog.dart`), not `print`, which also writes in release builds
 
 Use the shared widgets in `frontend/lib/component/` before you write a new one:
@@ -167,9 +167,11 @@ Use the shared widgets in `frontend/lib/component/` before you write a new one:
 | A dropdown | `AppPillDropdown` (filter bars), `AppInlineDropdown` (inside a row), `AppFormDropdown` (forms), `AppBottomSheetPicker` |
 | A page that loads first | `AsyncLoadState`, with `LoadErrorView` in `fallbackWidget` |
 | A list of transactions | `SmartTransactionList` (loads by itself), `TransactionListWidget` (shows a given list), `TransactionTile` (one row) |
-| No accounts yet | `NoAccountsView` |
+| A box in the card colour | `AppCard` |
+| A circle with initials | `InitialsAvatar` |
+| A list with nothing in it | `EmptyView`, or `NoAccountsView` |
 | Picking a month | `showMonthPicker` |
-| Picking a date range | `showCustomDateRangePicker` in `pages/analytics_page/components/` |
+| Picking a date range | `showCustomDateRangePicker` |
 | A message to the user | `FlushDialog.flash`, with `ErrorUtil.message(e)` for an error |
 | A dialog to edit something | `AccountDialog`, `CategoryDialog`, `ContactDialog` |
 

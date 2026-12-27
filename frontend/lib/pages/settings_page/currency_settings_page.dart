@@ -9,7 +9,7 @@ import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/exchange_rate_service.dart';
 import 'package:tracko/di/di.dart';
 import 'package:flutter/material.dart';
-import 'package:tracko/component/app_dropdown.dart';
+import 'package:tracko/pages/settings_page/components/currency_dialog.dart';
 
 class CurrencySettingsPage extends StatefulWidget {
   @override
@@ -47,147 +47,24 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
     }
   }
 
-  _showAddCurrencyDialog({UserCurrency? existing}) {
-    String selectedCurrency = existing?.currencyCode ??
-        ConstantUtil.CURRENCIES.firstWhere(
-            (c) =>
-                c != baseCurrency &&
-                !secondaryCurrencies.any((sc) => sc.currencyCode == c),
-            orElse: () => baseCurrency);
-    TextEditingController rateController =
-        TextEditingController(text: existing?.exchangeRate.toString() ?? '');
-
-    bool isFetching = false;
-
+  void _showCurrencyDialog({UserCurrency? existing}) {
+    final available = ConstantUtil.CURRENCIES
+        .where((c) =>
+            c != baseCurrency &&
+            !secondaryCurrencies.any((sc) => sc.currencyCode == c))
+        .toList();
     showDialog(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(builder: (context, setStateDialog) {
-          fetchRate() async {
-            setStateDialog(() {
-              isFetching = true;
-            });
-            try {
-              // We need to find the rate such that:
-              // 1 SecondaryCurrency (selectedCurrency) = X BaseCurrency
-              // So we fetch rates for selectedCurrency and look for BaseCurrency
-              double? rate = await _rateService.getExchangeRate(
-                  selectedCurrency, baseCurrency);
-
-              if (rate != null) {
-                rateController.text = rate.toString();
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Failed to fetch rate")),
-                );
-              }
-            } catch (e) {
-              AppLog.e('Currency settings', e);
-            } finally {
-              if (mounted) {
-                setStateDialog(() {
-                  isFetching = false;
-                });
-              }
-            }
-          }
-
-          return AlertDialog(
-            title: Text(existing == null ? "Add Currency" : "Update Rate"),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (existing == null)
-                  AppFormDropdown<String>(
-                    value: selectedCurrency,
-                    items: ConstantUtil.CURRENCIES
-                        .where((c) =>
-                            c != baseCurrency &&
-                            (existing != null ||
-                                !secondaryCurrencies
-                                    .any((sc) => sc.currencyCode == c) ||
-                                c == selectedCurrency))
-                        .toList(),
-                    labelBuilder: (c) =>
-                        "$c (${CommonUtil.getCurrencySymbol(c)})",
-                    label: 'Currency',
-                    filled: false,
-                    onChanged: (val) {
-                      setStateDialog(() {
-                        selectedCurrency = val!;
-                        rateController.clear();
-                      });
-                    },
-                  )
-                else
-                  Text(
-                      "Currency: $selectedCurrency (${CommonUtil.getCurrencySymbol(selectedCurrency)})",
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: rateController,
-                        keyboardType:
-                            TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          labelText: "Exchange Rate",
-                          helperText: "1 $selectedCurrency = ? $baseCurrency",
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    if (isFetching)
-                      SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                    else
-                      IconButton(
-                        icon: Icon(Icons.download_rounded),
-                        tooltip: "Fetch live rate",
-                        onPressed: fetchRate,
-                      )
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text("Cancel"),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  if (rateController.text.isEmpty) return;
-                  try {
-                    LoadingDialog.show(context);
-                    double rate = double.parse(rateController.text);
-                    await _repo.save(UserCurrency(
-                        currencyCode: selectedCurrency, exchangeRate: rate));
-
-                    // Fetch updated list from API directly
-                    final updatedList = await _repo.getAll();
-
-                    setState(() {
-                      secondaryCurrencies = updatedList;
-                    });
-
-                    Navigator.pop(context); // Close loading
-                    Navigator.pop(context); // Close dialog
-                  } catch (e) {
-                    Navigator.pop(context); // Close loading
-                    AppLog.e('Currency settings', e);
-                  }
-                },
-                child: Text("Save"),
-              ),
-            ],
-          );
-        });
-      },
+      builder: (_) => CurrencyDialog(
+        baseCurrency: baseCurrency,
+        existing: existing,
+        currencies: available.isEmpty ? [baseCurrency] : available,
+        onSave: (currency) async {
+          await _repo.save(currency);
+          final updatedList = await _repo.getAll();
+          if (mounted) setState(() => secondaryCurrencies = updatedList);
+        },
+      ),
     );
   }
 
@@ -274,7 +151,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddCurrencyDialog(),
+        onPressed: () => _showCurrencyDialog(),
         child: Icon(Icons.add),
       ),
       body: ListView(
@@ -310,7 +187,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
                 children: [
                   IconButton(
                     icon: Icon(Icons.edit, color: Colors.blue),
-                    onPressed: () => _showAddCurrencyDialog(existing: uc),
+                    onPressed: () => _showCurrencyDialog(existing: uc),
                   ),
                   IconButton(
                     icon: Icon(Icons.delete, color: Colors.red),

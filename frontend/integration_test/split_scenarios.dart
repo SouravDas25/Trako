@@ -1627,6 +1627,26 @@ void splitScenarios() {
       });
     }
 
+    testWidgets('a split can be read even if its expense does not load',
+        (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final [asha] = await _createContacts(['Asha']);
+      await _createExpense(90, [asha], [45]);
+      await bootToHome(tester);
+      await tester.tap(find.byTooltip('Splits'));
+      final contact = await _scrollToContact(tester, asha);
+
+      _intercept = (request) async {
+        if (request.path.startsWith(ApiConfig.transactions)) {
+          request.baseUrl = _deadServer;
+        }
+      };
+      await tester.tap(contact);
+      await waitFor(tester, find.text('Pending'),
+          timeout: const Duration(seconds: 10));
+      expect(find.text('?'), findsOneWidget);
+    });
+
     testWidgets('a tap on a split says so if it cannot be changed',
         (WidgetTester tester) async {
       _usePhoneViewport(tester);

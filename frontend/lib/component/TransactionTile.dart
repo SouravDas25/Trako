@@ -1,9 +1,9 @@
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/ErrorUtil.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/pages/add_item_page/add_item.dart';
@@ -137,7 +137,7 @@ class TransactionTile extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
               child: Row(
                 children: [
-                  _buildAvatar(context),
+                  InitialsAvatar(transaction.name),
                   SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -196,27 +196,6 @@ class TransactionTile extends StatelessWidget {
     return count > 0
         ? "${t.category?.name ?? ''} • $count ${count == 1 ? 'contact' : 'contacts'}"
         : t.category?.name ?? 'Uncategorized';
-  }
-
-  Widget _buildAvatar(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: Theme.of(context).primaryColor,
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: Text(
-          CommonUtil.getInitials(transaction.name),
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _buildAmount(BuildContext context) {

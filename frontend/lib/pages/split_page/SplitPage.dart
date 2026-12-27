@@ -1,10 +1,11 @@
 import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/component/FLushDialog.dart';
-import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/component/empty_view.dart';
 import 'package:tracko/component/interfaces.dart';
 import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/pages/split_page/SplitByContact.dart';
+import 'package:tracko/pages/split_page/components/contact_due_card.dart';
 import 'package:tracko/repositories/contact_repository.dart';
 import 'package:tracko/repositories/split_repository.dart';
 import 'package:flutter/material.dart';
@@ -99,30 +100,10 @@ class _SplitPage extends RefreshableState<SplitPage> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: EmptyView(
+          icon: Icons.call_split_rounded,
+          title: "No Splits Available",
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Theme.of(context).disabledColor.withOpacity(0.05),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.call_split_rounded,
-                size: 48,
-                color: Theme.of(context).disabledColor.withOpacity(0.5),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              "No Splits Available",
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: retryLoad,
@@ -153,93 +134,11 @@ class _SplitPage extends RefreshableState<SplitPage> {
       child: ListView.builder(
         itemBuilder: (_, int index) {
           final row = contacts[index];
-          return Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
-                ),
-              ],
-              border: Border.all(
-                color: Theme.of(context).dividerColor.withOpacity(0.05),
-              ),
-            ),
-            margin: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            // The ripple of a tap would be hidden behind the colour above.
-            child: Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => SplitByContact(row.contact),
-                    ),
-                  );
-                },
-                title: Text(
-                  row.contact.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).textTheme.bodyLarge?.color,
-                  ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4.0),
-                  child: Text(
-                    row.contact.phoneNo.isNotEmpty
-                        ? row.contact.phoneNo
-                        : row.contact.email,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(context).hintColor,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                trailing: AmountText(
-                  amount: row.dueAmount,
-                  color: row.dueAmount > 0
-                      ? Colors.red.shade400
-                      : Colors.green.shade600,
-                ),
-                leading: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).primaryColor,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Theme.of(context).primaryColor.withOpacity(0.3),
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      row.contact.name.isNotEmpty
-                          ? row.contact.name.substring(0, 1).toUpperCase()
-                          : '?',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          return ContactDueCard(
+            contact: row.contact,
+            dueAmount: row.dueAmount,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => SplitByContact(row.contact)),
             ),
           );
         },

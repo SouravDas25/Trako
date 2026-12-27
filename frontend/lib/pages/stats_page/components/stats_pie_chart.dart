@@ -36,136 +36,128 @@ class _StatsPieChartState extends State<StatsPieChart> {
     if (widget.error != null) {
       return const SizedBox.shrink();
     }
-    if (widget.pieSeries.isEmpty) {
-      return SizedBox(
-        height: 200,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.pie_chart_outline,
-                  size: 48,
-                  color: Theme.of(context).hintColor.withOpacity(0.3)),
-              const SizedBox(height: 8),
-              Text('No data for this period',
-                  style: TextStyle(
-                    color: Theme.of(context).hintColor.withOpacity(0.6),
-                    fontSize: 14,
-                  )),
-            ],
-          ),
-        ),
-      );
-    }
+    if (widget.pieSeries.isEmpty) return _noData(context);
 
-    final seriesList = List<ChartEntry>.from(widget.pieSeries);
-    ChartUtil.prepareForChart(seriesList);
-    final totalValue = seriesList.fold(0.0, (sum, item) => sum + item.value);
-
+    final entries = List<ChartEntry>.from(widget.pieSeries);
+    ChartUtil.prepareForChart(entries);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 8),
-        // Legend on top. Wraps, so that every category is in view.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 16,
-            runSpacing: 8,
-            children: seriesList.asMap().entries.map((e) {
-              final idx = e.key;
-              final ce = e.value;
-              final isTouched = idx == touchedIndex;
-              return Opacity(
-                opacity: touchedIndex == -1 || isTouched ? 1.0 : 0.4,
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      touchedIndex = touchedIndex == idx ? -1 : idx;
-                    });
-                  },
-                  child: Indicator(
-                    color: ce.color,
-                    text: ce.label,
-                    isSquare: true,
-                    size: 12,
-                    fontSize: 13,
-                    textColor: isTouched
-                        ? Theme.of(context).textTheme.bodyLarge!.color!
-                        : Colors.grey,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+          child: _legend(entries),
         ),
         const SizedBox(height: 16),
-        // Pie chart with center text
         SizedBox(
           height: 220,
           child: Stack(
             alignment: Alignment.center,
-            children: [
-              PieChart(
-                PieChartData(
-                  pieTouchData: PieTouchData(
-                    touchCallback: (FlTouchEvent event, pieTouchResponse) {
-                      setState(() {
-                        if (!event.isInterestedForInteractions ||
-                            pieTouchResponse == null ||
-                            pieTouchResponse.touchedSection == null) {
-                          touchedIndex = -1;
-                          return;
-                        }
-                        touchedIndex = pieTouchResponse
-                            .touchedSection!.touchedSectionIndex;
-                      });
-                    },
-                  ),
-                  startDegreeOffset: 270,
-                  borderData: FlBorderData(show: false),
-                  sectionsSpace: 2,
-                  centerSpaceRadius: 56,
-                  sections: _showingSections(seriesList),
-                ),
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    touchedIndex != -1 && touchedIndex < seriesList.length
-                        ? seriesList[touchedIndex].label
-                        : 'Total',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).hintColor,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    touchedIndex != -1 && touchedIndex < seriesList.length
-                        ? CommonUtil.toCurrency(
-                            seriesList[touchedIndex].value.toDouble())
-                        : CommonUtil.toCurrency(totalValue),
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color:
-                          touchedIndex != -1 && touchedIndex < seriesList.length
-                              ? seriesList[touchedIndex].color
-                              : Theme.of(context).textTheme.bodyLarge?.color,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ],
+            children: [_ring(entries), _centre(entries)],
           ),
         ),
         const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _noData(BuildContext context) {
+    final color = Theme.of(context).hintColor;
+    return SizedBox(
+      height: 200,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.pie_chart_outline,
+                size: 48, color: color.withOpacity(0.3)),
+            const SizedBox(height: 8),
+            Text('No data for this period',
+                style: TextStyle(color: color.withOpacity(0.6), fontSize: 14)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Wraps, so that every category is in view.
+  Widget _legend(List<ChartEntry> entries) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final (i, entry) in entries.indexed)
+          Opacity(
+            opacity: touchedIndex == -1 || touchedIndex == i ? 1.0 : 0.4,
+            child: GestureDetector(
+              onTap: () =>
+                  setState(() => touchedIndex = touchedIndex == i ? -1 : i),
+              child: Indicator(
+                color: entry.color,
+                text: entry.label,
+                isSquare: true,
+                size: 12,
+                fontSize: 13,
+                textColor: touchedIndex == i
+                    ? Theme.of(context).textTheme.bodyLarge!.color!
+                    : Colors.grey,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _ring(List<ChartEntry> entries) {
+    return PieChart(
+      PieChartData(
+        pieTouchData: PieTouchData(
+          touchCallback: (event, response) => setState(() {
+            touchedIndex = event.isInterestedForInteractions
+                ? response?.touchedSection?.touchedSectionIndex ?? -1
+                : -1;
+          }),
+        ),
+        startDegreeOffset: 270,
+        borderData: FlBorderData(show: false),
+        sectionsSpace: 2,
+        centerSpaceRadius: 56,
+        sections: _showingSections(entries),
+      ),
+    );
+  }
+
+  /// The amount of the category that was touched, or the total.
+  Widget _centre(List<ChartEntry> entries) {
+    final theme = Theme.of(context);
+    final touched = touchedIndex != -1 && touchedIndex < entries.length
+        ? entries[touchedIndex]
+        : null;
+    final amount = touched?.value.toDouble() ??
+        entries.fold<double>(0.0, (sum, entry) => sum + entry.value);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          touched?.label ?? 'Total',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: theme.hintColor,
+          ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          CommonUtil.toCurrency(amount),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+            color: touched?.color ?? theme.textTheme.bodyLarge?.color,
+          ),
+          textAlign: TextAlign.center,
+        ),
       ],
     );
   }

@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:tracko/Utils/enums.dart';
-import 'package:tracko/component/amount_text.dart';
+import 'package:tracko/component/app_card.dart';
+import 'package:tracko/component/date_range_picker.dart';
 import 'package:tracko/models/category.dart';
 import 'package:tracko/pages/stats_page/category_transactions_page.dart';
 import 'package:tracko/pages/stats_page/components/stats_category_list.dart';
 import 'package:tracko/pages/stats_page/components/stats_filter_section.dart';
+import 'package:tracko/pages/stats_page/components/stats_period_header.dart';
 import 'package:tracko/pages/stats_page/components/stats_pie_chart.dart';
 import 'package:tracko/pages/stats_page/controllers/stats_controller.dart';
-import 'package:tracko/component/app_dropdown.dart';
 
 /// The main Statistics dashboard page.
 ///
@@ -95,161 +95,16 @@ class _StatsPageState extends State<StatsPage> {
     );
   }
 
-  Future<DateTimeRange?> _pickCustomRange(BuildContext context) async {
-    DateTime start = _controller.customStartDate ??
-        DateTime(DateTime.now().year, DateTime.now().month, 1);
-    DateTime end = _controller.customEndDate ?? DateTime.now();
-    bool isYearMode = false;
-
-    // Generate year list (2000 to Current + 1)
-    final currentYear = DateTime.now().year;
-    final years = List.generate(currentYear - 2000 + 2, (index) => 2000 + index)
-        .reversed
-        .toList();
-
-    return await showDialog<DateTimeRange>(
+  Future<void> _changeRange(StatsRange range) async {
+    if (range != StatsRange.custom) return _controller.setRange(range);
+    final now = DateTime.now();
+    final picked = await showCustomDateRangePicker(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: const Text("Select Date Range"),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SwitchListTile(
-                    title: const Text("Select entire years"),
-                    value: isYearMode,
-                    activeColor: Theme.of(context).primaryColor,
-                    onChanged: (val) {
-                      setState(() {
-                        isYearMode = val;
-                        if (isYearMode) {
-                          // Snap to year boundaries
-                          start = DateTime(start.year, 1, 1);
-                          end = DateTime(end.year, 12, 31);
-                        }
-                      });
-                    },
-                  ),
-                  const Divider(),
-                  if (isYearMode) ...[
-                    // YEAR SELECTION MODE
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text("From Year:",
-                              style: TextStyle(fontWeight: FontWeight.w600)),
-                          AppInlineDropdown<int>(
-                            value: years.contains(start.year)
-                                ? start.year
-                                : years.first,
-                            items: years,
-                            labelBuilder: (y) => y.toString(),
-                            onChanged: (val) {
-                              setState(() {
-                                start = DateTime(val, 1, 1);
-                                if (end.year < val) {
-                                  end = DateTime(val, 12, 31);
-                                }
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text("To Year:",
-                              style: TextStyle(fontWeight: FontWeight.w600)),
-                          AppInlineDropdown<int>(
-                            value: years.contains(end.year)
-                                ? end.year
-                                : years.first,
-                            items: years,
-                            labelBuilder: (y) => y.toString(),
-                            onChanged: (val) {
-                              setState(() {
-                                end = DateTime(val, 12, 31);
-                                if (start.year > val) {
-                                  start = DateTime(val, 1, 1);
-                                }
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else ...[
-                    // SPECIFIC DATE MODE
-                    ListTile(
-                      title: const Text("Start Date"),
-                      subtitle: Text(DateFormat('MMM dd, yyyy').format(start)),
-                      trailing: const Icon(Icons.calendar_today),
-                      onTap: () async {
-                        final d = await showDatePicker(
-                          context: context,
-                          initialDate: start,
-                          firstDate: DateTime(2000),
-                          lastDate:
-                              DateTime.now().add(const Duration(days: 365)),
-                        );
-                        if (d != null) {
-                          setState(() {
-                            start = d;
-                            if (end.isBefore(start)) {
-                              end = start;
-                            }
-                          });
-                        }
-                      },
-                    ),
-                    ListTile(
-                      title: const Text("End Date"),
-                      subtitle: Text(DateFormat('MMM dd, yyyy').format(end)),
-                      trailing: const Icon(Icons.calendar_today),
-                      onTap: () async {
-                        final d = await showDatePicker(
-                          context: context,
-                          initialDate: end,
-                          firstDate: DateTime(2000),
-                          lastDate:
-                              DateTime.now().add(const Duration(days: 365)),
-                        );
-                        if (d != null) {
-                          setState(() {
-                            end = d;
-                            if (start.isAfter(end)) {
-                              start = end;
-                            }
-                          });
-                        }
-                      },
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Cancel"),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(
-                      context, DateTimeRange(start: start, end: end)),
-                  child: const Text("Apply"),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      initialStart:
+          _controller.customStartDate ?? DateTime(now.year, now.month, 1),
+      initialEnd: _controller.customEndDate ?? now,
     );
+    if (picked != null) _controller.setCustomRange(picked.start, picked.end);
   }
 
   @override
@@ -268,53 +123,25 @@ class _StatsPageState extends State<StatsPage> {
               kind: _controller.kind,
               selectedAccount: _controller.selectedAccount,
               accounts: _controller.accounts,
-              onRangeChanged: (range) async {
-                if (range == StatsRange.custom) {
-                  final DateTimeRange? picked = await _pickCustomRange(context);
-                  if (picked != null) {
-                    _controller.setCustomRange(picked.start, picked.end);
-                  }
-                } else {
-                  _controller.setRange(range);
-                }
-              },
+              onRangeChanged: _changeRange,
               onKindChanged: _controller.setKind,
               onAccountChanged: _controller.setAccount,
             ),
           ),
           SliverPersistentHeader(
             pinned: true,
-            delegate: _StickyStatsHeaderDelegate(
-              context: context,
-              dateText: _controller.formattedDateRange,
-              isLoading: _controller.loading,
-              disableNavigation: _controller.range == StatsRange.custom,
-              onPrevious: () => _controller.shiftAnchor(-1),
-              onNext: () => _controller.shiftAnchor(1),
-              kindLabel: _controller.kindLabel,
-              total: _controller.total,
-              kindColor: _controller.kindColor,
-            ),
+            delegate: StatsPeriodHeader(_controller),
           ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                      color: Theme.of(context).dividerColor.withOpacity(0.1)),
-                ),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                  child: StatsPieChart(
-                    loading: _controller.loading,
-                    error: _controller.error,
-                    pieSeries: _controller.pieSeries,
-                    total: _controller.total,
-                  ),
+              child: AppCard(
+                padding: const EdgeInsets.all(8),
+                child: StatsPieChart(
+                  loading: _controller.loading,
+                  error: _controller.error,
+                  pieSeries: _controller.pieSeries,
+                  total: _controller.total,
                 ),
               ),
             ),
@@ -333,129 +160,5 @@ class _StatsPageState extends State<StatsPage> {
         ],
       ),
     );
-  }
-}
-
-class _StickyStatsHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final BuildContext context;
-  final String dateText;
-  final bool isLoading;
-  final bool disableNavigation;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final String kindLabel;
-  final double total;
-  final Color kindColor;
-
-  _StickyStatsHeaderDelegate({
-    required this.context,
-    required this.dateText,
-    required this.isLoading,
-    this.disableNavigation = false,
-    required this.onPrevious,
-    required this.onNext,
-    required this.kindLabel,
-    required this.total,
-    required this.kindColor,
-  });
-
-  @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).dividerColor.withOpacity(0.1),
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Date navigation row
-          SizedBox(
-            height: 36,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.chevron_left_rounded,
-                    size: 22,
-                    color: disableNavigation
-                        ? Theme.of(context).hintColor.withOpacity(0.2)
-                        : Theme.of(context).textTheme.bodyLarge?.color,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: isLoading || disableNavigation ? null : onPrevious,
-                ),
-                Text(
-                  dateText,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).textTheme.bodyLarge?.color,
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: disableNavigation
-                        ? Theme.of(context).hintColor.withOpacity(0.2)
-                        : Theme.of(context).textTheme.bodyLarge?.color,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: isLoading || disableNavigation ? null : onNext,
-                ),
-              ],
-            ),
-          ),
-          // Total row
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  kindLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Theme.of(context).hintColor,
-                  ),
-                ),
-                AmountText(
-                  amount: total,
-                  color: kindColor,
-                  fontSize: 15,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-        ],
-      ),
-    );
-  }
-
-  @override
-  double get maxExtent => 68.0;
-
-  @override
-  double get minExtent => 68.0;
-
-  @override
-  bool shouldRebuild(_StickyStatsHeaderDelegate oldDelegate) {
-    return dateText != oldDelegate.dateText ||
-        isLoading != oldDelegate.isLoading ||
-        disableNavigation != oldDelegate.disableNavigation ||
-        onPrevious != oldDelegate.onPrevious ||
-        onNext != oldDelegate.onNext ||
-        total != oldDelegate.total ||
-        kindLabel != oldDelegate.kindLabel ||
-        kindColor != oldDelegate.kindColor;
   }
 }

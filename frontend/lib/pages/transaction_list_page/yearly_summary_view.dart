@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/component/load_error_view.dart';
-import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/models/transaction_period_summary.dart';
+import 'package:tracko/pages/transaction_list_page/period_summary_table.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 /// A view that displays a list of aggregated transaction summaries for all active years.
@@ -66,12 +66,6 @@ class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
 
   @override
   Widget completeWidget(BuildContext context) {
-    final hintStyle = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: Theme.of(context).hintColor,
-    );
-
     return SmartRefresher(
       controller: _refreshController,
       enablePullDown: true,
@@ -79,108 +73,15 @@ class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          // Table header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            color: Theme.of(context).cardColor,
-            child: Row(
-              children: [
-                Expanded(flex: 3, child: Text("Year", style: hintStyle)),
-                Expanded(
-                    flex: 3,
-                    child: Text("Income",
-                        style: hintStyle, textAlign: TextAlign.right)),
-                Expanded(
-                    flex: 3,
-                    child: Text("Expense",
-                        style: hintStyle, textAlign: TextAlign.right)),
-                Expanded(
-                    flex: 3,
-                    child: Text("Net",
-                        style: hintStyle, textAlign: TextAlign.right)),
-              ],
+          const PeriodSummaryHeader(period: "Year"),
+          for (final (i, summary) in _summaries.indexed)
+            PeriodSummaryRow(
+              title: "${summary.year}",
+              summary: summary,
+              index: i,
+              onTap: () => widget.onYearSelected(summary.year),
             ),
-          ),
-          Divider(
-              height: 0.5,
-              thickness: 0.5,
-              color: Theme.of(context).dividerColor.withOpacity(0.2)),
-          // Data rows
-          for (int i = 0; i < _summaries.length; i++)
-            _buildYearRow(_summaries[i], i),
         ],
-      ),
-    );
-  }
-
-  Widget _buildYearRow(TransactionPeriodSummary summary, int index) {
-    return Material(
-      color: index.isEven
-          ? Colors.transparent
-          : Theme.of(context).cardColor.withOpacity(0.4),
-      child: InkWell(
-        onTap: () => widget.onYearSelected(summary.year),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Theme.of(context).dividerColor.withOpacity(0.06),
-                width: 0.5,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "${summary.year}",
-                      style:
-                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                    SizedBox(height: 1),
-                    Text(
-                      "${summary.count} txns",
-                      style: TextStyle(
-                          fontSize: 12, color: Theme.of(context).hintColor),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.income,
-                  color: Colors.green,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.expense,
-                  color: Colors.red,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.netTotal,
-                  color: summary.netTotal >= 0 ? Colors.green : Colors.red,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

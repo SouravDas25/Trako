@@ -4,6 +4,8 @@ import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/search_hit.dart';
 import 'package:tracko/pages/add_item_page/add_item.dart';
+import 'package:tracko/pages/search_page/components/search_message.dart';
+import 'package:tracko/pages/search_page/components/search_skeleton_tile.dart';
 import 'package:tracko/pages/search_page/filter_panel.dart';
 import 'package:tracko/pages/search_page/search_hit_tile.dart';
 import 'package:tracko/pages/search_page/search_state.dart';
@@ -330,220 +332,59 @@ class _SearchPageState extends State<SearchPage>
     );
   }
 
-  /// Builds the search results area with conditional states.
+  /// The results, or why there are none.
   Widget _buildSearchResults(BuildContext context) {
-    // Loading state (initial load, no results yet)
     if (_searchState.isLoading && !_searchState.hasResults) {
-      return _buildLoadingState(context);
+      return ListView.builder(
+        itemCount: 5,
+        itemBuilder: (_, __) => const SearchSkeletonTile(),
+      );
     }
-
-    // Error state
-    if (_searchState.hasError) {
-      return _buildErrorState(context);
-    }
-
-    // Empty state (search completed with no results)
+    if (_searchState.hasError) return _centered(_buildErrorState());
     if (_searchState.isEmpty) {
-      return _buildEmptyState(context);
-    }
-
-    // Results list
-    if (_searchState.hasResults) {
-      return _buildResultsList(context);
-    }
-
-    // Initial state (no query entered yet)
-    return _buildInitialState(context);
-  }
-
-  /// Builds the loading state with shimmer/skeleton placeholders.
-  Widget _buildLoadingState(BuildContext context) {
-    return ListView.builder(
-      itemCount: 5,
-      itemBuilder: (context, index) => _buildSkeletonTile(context),
-    );
-  }
-
-  /// Builds a skeleton tile for loading state.
-  Widget _buildSkeletonTile(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
-      child: Row(
-        children: [
-          // Avatar skeleton
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: Theme.of(context).dividerColor.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Title skeleton
-                Container(
-                  height: 14,
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(right: 100),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).dividerColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                // Subtitle skeleton
-                Container(
-                  height: 11,
-                  width: 150,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).dividerColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Amount skeleton
-          Container(
-            height: 14,
-            width: 60,
-            decoration: BoxDecoration(
-              color: Theme.of(context).dividerColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
+      return _centered(SearchMessage(
+        icon: Icons.search_off,
+        title: 'No results found',
+        details: [
+          'No transactions match "${_searchState.query}"',
+          'Try adjusting your search or filters',
         ],
-      ),
-    );
+      ));
+    }
+    if (_searchState.hasResults) return _buildResultsList(context);
+    return _centered(const SearchMessage(
+      icon: Icons.search,
+      title: 'Search your transactions',
+      details: [
+        'Enter a search term to find transactions\nby name, comments, category, or account',
+      ],
+    ));
   }
 
-  /// Builds the error state with retry button.
-  Widget _buildErrorState(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Theme.of(context).hintColor,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _searchState.errorMessage ?? 'Something went wrong',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _centered(Widget child) => Center(
+        child: Padding(padding: const EdgeInsets.all(24.0), child: child),
+      );
 
-  /// Builds the empty state when no results are found.
-  Widget _buildEmptyState(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.search_off,
-              size: 64,
-              color: Theme.of(context).hintColor,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No results found',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).textTheme.bodyLarge?.color,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'No transactions match "${_searchState.query}"',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Try adjusting your search or filters',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
-          ],
+  Widget _buildErrorState() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SearchMessage(icon: Icons.error_outline),
+        Text(
+          _searchState.errorMessage ?? 'Something went wrong',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 16, color: Theme.of(context).hintColor),
         ),
-      ),
-    );
-  }
-
-  /// Builds the initial state when no query has been entered.
-  Widget _buildInitialState(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.search,
-              size: 64,
-              color: Theme.of(context).hintColor,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Search your transactions',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).textTheme.bodyLarge?.color,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Enter a search term to find transactions\nby name, comments, category, or account',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
-          ],
+        const SizedBox(height: 24),
+        ElevatedButton.icon(
+          onPressed: _onRetry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Retry'),
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          ),
         ),
-      ),
+      ],
     );
   }
 
