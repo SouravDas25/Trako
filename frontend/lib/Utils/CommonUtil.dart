@@ -152,20 +152,4 @@ class CommonUtil {
     }
     return '';
   }
-
-  static Future<bool> getSmsPermission() async {
-    // TODO: Update to use permission_handler 11.x API
-    // Map<Permission, PermissionStatus> permissions =
-    // await [Permission.sms].request();
-    // return permissions[Permission.sms] == PermissionStatus.granted;
-    return false; // Stub for now
-  }
-
-  static Future<bool> getContactsPermission() async {
-    // TODO: Update to use permission_handler 11.x API
-    // Map<Permission, PermissionStatus> permissions =
-    // await [Permission.contacts].request();
-    // return permissions[Permission.contacts] == PermissionStatus.granted;
-    return false; // Stub for now
-  }
 }

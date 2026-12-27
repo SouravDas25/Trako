@@ -1,9 +1,6 @@
 import 'package:tracko/env.dart';
 
 class ConstantUtil {
-  static const int SMARTIFY_NOTIFICATION_ID = 124;
-  static const int BACKUP_NOTIFICATION_ID = 125;
-
   static const int MAX_SMS_SCAN_COUNT = 1000;
   static const int MAX_MONTH_SCAN_LIMIT = 4;
 
