@@ -32,9 +32,9 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
   asyncLoad() async {
     try {
       await initData();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -45,11 +45,11 @@ class _ContactPageState extends AsyncLoadState<ContactPage> {
   void deleteDialog(int id) async {
     try {
       await _repo.delete(id);
-      if (this.mounted) {
+      if (mounted) {
         FlushDialog.flash(context, "Success", "Contact Deleted.");
       }
     } catch (e) {
-      if (this.mounted) {
+      if (mounted) {
         FlushDialog.flash(context, "Error", ErrorUtil.message(e));
       }
     }

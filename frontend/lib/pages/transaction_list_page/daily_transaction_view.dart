@@ -1,8 +1,6 @@
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/smart_transaction_list.dart';
-import 'package:tracko/component/interfaces.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:flutter/material.dart';

@@ -1,5 +1,4 @@
 import 'package:tracko/Utils/ErrorUtil.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/FLushDialog.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
@@ -31,7 +30,7 @@ class SplitPage extends StatefulWidget {
 }
 
 class _SplitPage extends RefreshableState<SplitPage> {
-  RefreshController refreshController = new RefreshController();
+  RefreshController refreshController = RefreshController();
   late final ContactRepository _contactRepo;
   late final SplitRepository _splitRepo;
   List<_ContactDue> contacts = [];
@@ -56,9 +55,9 @@ class _SplitPage extends RefreshableState<SplitPage> {
   asyncLoad() async {
     try {
       await _loadDues();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -87,7 +86,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
       return _ContactDue(c, due);
     }));
     dues.sort((a, b) => b.dueAmount.compareTo(a.dueAmount));
-    this.contacts = dues;
+    contacts = dues;
   }
 
   @override
@@ -153,7 +152,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
       },
       child: ListView.builder(
         itemBuilder: (_, int index) {
-          final row = this.contacts[index];
+          final row = contacts[index];
           return Container(
             decoration: BoxDecoration(
               color: Theme.of(context).cardColor,
@@ -244,7 +243,7 @@ class _SplitPage extends RefreshableState<SplitPage> {
             ),
           );
         },
-        itemCount: this.contacts.length,
+        itemCount: contacts.length,
       ),
     );
   }

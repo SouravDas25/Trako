@@ -1,7 +1,6 @@
 import 'package:tracko/component/no_accounts_view.dart';
 import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/Utils/ErrorUtil.dart';
-import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/AccountDialog.dart';
 import 'package:tracko/component/AsynLoadState.dart';
@@ -40,9 +39,9 @@ class AccountPageState extends AsyncLoadState<AccountPage> {
   asyncLoad() async {
     try {
       await initData();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -72,11 +71,13 @@ class AccountPageState extends AsyncLoadState<AccountPage> {
   void deleteDialog(int id) async {
     try {
       await AccountController.deleteAccount(id);
-      if (this.mounted)
+      if (mounted) {
         FlushDialog.flash(context, "Success", "Account Deleted.");
+      }
     } catch (e) {
-      if (this.mounted)
+      if (mounted) {
         FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+      }
     }
     if (mounted) await refresh();
   }

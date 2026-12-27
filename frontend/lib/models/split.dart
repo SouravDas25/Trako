@@ -1,5 +1,4 @@
 import 'package:tracko/models/transaction.dart';
-import 'package:tracko/models/user.dart';
 import 'package:tracko/models/contact.dart';
 
 class Split {

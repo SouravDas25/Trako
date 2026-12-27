@@ -9,8 +9,6 @@ Future<DateTime?> showMonthPicker({
   DateTime? firstDate,
   DateTime? lastDate,
 }) async {
-  assert(context != null);
-  assert(initialDate != null);
   return await showDialog<DateTime>(
       context: context,
       builder: (context) => _MonthPickerDialog(
@@ -41,25 +39,25 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
   late int displayedPage;
   bool isYearSelection = false;
 
-  late DateTime _firstDate, _lastDate;
+  /// The months that can be picked. No limit if null.
+  DateTime? _firstDate, _lastDate;
 
   @override
   void initState() {
     super.initState();
     selectedDate = DateTime(widget.initialDate.year, widget.initialDate.month);
-    if (widget.firstDate != null)
+    if (widget.firstDate != null) {
       _firstDate = DateTime(widget.firstDate!.year, widget.firstDate!.month);
-    if (widget.lastDate != null)
+    }
+    if (widget.lastDate != null) {
       _lastDate = DateTime(widget.lastDate!.year, widget.lastDate!.month);
+    }
     displayedPage = selectedDate.year;
     pageController = PageController(initialPage: displayedPage);
   }
 
   String _locale(BuildContext context) {
     var locale = Localizations.localeOf(context);
-    if (locale == null) {
-      return Intl.systemLocale;
-    }
     return '${locale.languageCode}_${locale.countryCode}';
   }
 
@@ -125,7 +123,7 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    '${DateFormat.yMMM(locale).format(selectedDate)}',
+                    DateFormat.yMMM(locale).format(selectedDate),
                     style: theme.primaryTextTheme.titleMedium
                         ?.copyWith(fontSize: 14),
                   ),
@@ -141,7 +139,7 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                               // pageController.jumpToPage(displayedPage ~/ 12);
                             },
                             child: Text(
-                              '${DateFormat.y(locale).format(DateTime(displayedPage))}',
+                              DateFormat.y(locale).format(DateTime(displayedPage)),
                               style: theme.primaryTextTheme.headlineMedium
                                   ?.copyWith(fontSize: 20),
                             ),
@@ -152,7 +150,7 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                               mainAxisAlignment: MainAxisAlignment.start,
                               children: <Widget>[
                                 Text(
-                                  '${DateFormat.y(locale).format(DateTime(displayedPage * 12))}',
+                                  DateFormat.y(locale).format(DateTime(displayedPage * 12)),
                                   style: theme.primaryTextTheme.headlineMedium
                                       ?.copyWith(fontSize: 20),
                                 ),
@@ -162,7 +160,7 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
                                       ?.copyWith(fontSize: 20),
                                 ),
                                 Text(
-                                  '${DateFormat.y(locale).format(DateTime(displayedPage * 12 + 11))}',
+                                  DateFormat.y(locale).format(DateTime(displayedPage * 12 + 11)),
                                   style: theme.primaryTextTheme.headlineMedium
                                       ?.copyWith(fontSize: 20),
                                 )
@@ -244,30 +242,14 @@ class _MonthPickerDialogState extends State<_MonthPickerDialog> {
 
   Widget _getMonthButton(
       final DateTime date, final ThemeData theme, final String locale) {
-    VoidCallback callback;
-    if (_firstDate == null && _lastDate == null)
-      callback =
-          () => setState(() => selectedDate = DateTime(date.year, date.month));
-    else if (_firstDate != null &&
-        _lastDate != null &&
-        _firstDate.compareTo(date) <= 0 &&
-        _lastDate.compareTo(date) >= 0)
-      callback =
-          () => setState(() => selectedDate = DateTime(date.year, date.month));
-    else if (_firstDate != null &&
-        _lastDate == null &&
-        _firstDate.compareTo(date) <= 0)
-      callback =
-          () => setState(() => selectedDate = DateTime(date.year, date.month));
-    else if (_firstDate == null &&
-        _lastDate != null &&
-        _lastDate.compareTo(date) >= 0)
-      callback =
-          () => setState(() => selectedDate = DateTime(date.year, date.month));
-    else
-      callback = () {};
+    final first = _firstDate, last = _lastDate;
+    final isAllowed = (first == null || !date.isBefore(first)) &&
+        (last == null || !date.isAfter(last));
     return TextButton(
-      onPressed: callback,
+      onPressed: () {
+        if (!isAllowed) return;
+        setState(() => selectedDate = DateTime(date.year, date.month));
+      },
       style: TextButton.styleFrom(
         foregroundColor:
             date.month == selectedDate.month && date.year == selectedDate.year

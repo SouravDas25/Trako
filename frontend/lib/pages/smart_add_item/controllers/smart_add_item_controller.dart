@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_masked_text2/flutter_masked_text2.dart';
+import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/component/select_backend_contact.dart';
 import 'package:tracko/controllers/AccountController.dart';
 import 'package:tracko/controllers/CategoryController.dart';
@@ -124,7 +125,7 @@ class SmartAddItemController extends ChangeNotifier {
     try {
       await _load();
     } catch (e) {
-      print("Error loading the form: $e");
+      AppLog.e('Error loading the form', e);
       loadFailed = true;
     }
 
@@ -198,7 +199,7 @@ class SmartAddItemController extends ChangeNotifier {
     try {
       return await TransactionController.findById(id);
     } catch (e) {
-      print("Error loading linked transaction: $e");
+      AppLog.e('Error loading linked transaction', e);
       return null;
     }
   }

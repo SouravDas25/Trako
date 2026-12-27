@@ -11,7 +11,7 @@ class AddItemPage extends StatefulWidget {
 
   @override
   State<StatefulWidget> createState() {
-    return _AddItemPage(this.transaction);
+    return _AddItemPage(transaction);
   }
 }
 
@@ -35,8 +35,8 @@ class _AddItemPage extends State<AddItemPage> {
     return SmartAddItemPage(
       newTransaction,
       mainButtonText: "Save",
-      saveCallback: this.save,
-      complete: this.complete,
+      saveCallback: save,
+      complete: complete,
     );
   }
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/models/category.dart';
@@ -68,7 +67,9 @@ class _StatsPageState extends State<StatsPage> {
 
   void _navigateToCategoryDetails(CategoryStat stat) {
     if (_controller.periodStart == null ||
-        _controller.periodEndExclusive == null) return;
+        _controller.periodEndExclusive == null) {
+      return;
+    }
 
     final cat = Category();
     cat.id = stat.categoryId;

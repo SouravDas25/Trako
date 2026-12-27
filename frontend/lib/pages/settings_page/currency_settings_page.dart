@@ -1,8 +1,8 @@
+import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/LoadingDialog.dart';
-import 'package:tracko/models/user.dart';
 import 'package:tracko/models/user_currency.dart';
 import 'package:tracko/repositories/user_currency_repository.dart';
 import 'package:tracko/services/SessionService.dart';
@@ -37,7 +37,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
       baseCurrency = user.baseCurrency;
       secondaryCurrencies = await _repo.getAll();
     } catch (e) {
-      print(e);
+      AppLog.e('Currency settings', e);
     } finally {
       if (mounted) {
         setState(() {
@@ -63,7 +63,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
       context: context,
       builder: (context) {
         return StatefulBuilder(builder: (context, setStateDialog) {
-          _fetchRate() async {
+          fetchRate() async {
             setStateDialog(() {
               isFetching = true;
             });
@@ -82,7 +82,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
                 );
               }
             } catch (e) {
-              print(e);
+              AppLog.e('Currency settings', e);
             } finally {
               if (mounted) {
                 setStateDialog(() {
@@ -148,7 +148,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
                       IconButton(
                         icon: Icon(Icons.download_rounded),
                         tooltip: "Fetch live rate",
-                        onPressed: _fetchRate,
+                        onPressed: fetchRate,
                       )
                   ],
                 ),
@@ -179,7 +179,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
                     Navigator.pop(context); // Close dialog
                   } catch (e) {
                     Navigator.pop(context); // Close loading
-                    print(e);
+                    AppLog.e('Currency settings', e);
                   }
                 },
                 child: Text("Save"),
@@ -204,7 +204,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
       Navigator.pop(context);
     } catch (e) {
       Navigator.pop(context);
-      print(e);
+      AppLog.e('Currency settings', e);
     }
   }
 
@@ -248,7 +248,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
       }
     } catch (e) {
       Navigator.pop(context); // hide loading
-      print(e);
+      AppLog.e('Currency settings', e);
       WidgetUtil.toast("Error updating rates");
     }
   }
@@ -319,7 +319,7 @@ class _CurrencySettingsPageState extends State<CurrencySettingsPage> {
                 ],
               ),
             );
-          }).toList(),
+          }),
         ],
       ),
     );

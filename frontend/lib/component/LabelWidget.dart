@@ -15,7 +15,7 @@ class LabelWidget extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(8.0),
             child: Text(
-              this.label,
+              label,
               style: TextStyle(fontSize: 15),
             ),
           ),
@@ -24,10 +24,10 @@ class LabelWidget extends StatelessWidget {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.all(8.0),
-            child: Text(this.value,
+            child: Text(value,
                 style: TextStyle(
                     fontSize: 16,
-                    color: this.color,
+                    color: color,
                     fontWeight: FontWeight.w700)),
           ),
           flex: 5,

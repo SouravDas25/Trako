@@ -4,7 +4,6 @@ import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/FLushDialog.dart';
-import 'package:tracko/component/LabelWidget.dart';
 import 'package:tracko/component/LoadingDialog.dart';
 import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/controllers/CategoryController.dart';
@@ -13,7 +12,6 @@ import 'package:tracko/models/split.dart';
 import 'package:tracko/repositories/split_repository.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
 import 'package:flutter/material.dart' hide Split;
-import 'package:intl/intl.dart';
 import 'package:tracko/di/di.dart';
 
 class SplitByContact extends StatefulWidget {
@@ -48,9 +46,9 @@ class _SplitByContactState extends AsyncLoadState<SplitByContact> {
   asyncLoad() async {
     try {
       await loadData();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 

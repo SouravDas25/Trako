@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class MenuBar extends AppBar {
-  var titleName;
+  final String? titleName;
 
   MenuBar({this.titleName})
       : super(

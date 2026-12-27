@@ -1,6 +1,5 @@
 import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/models/account.dart';
-import 'package:tracko/models/user.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/services/SessionService.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +17,7 @@ class AccountDialog extends StatefulWidget {
 }
 
 class _AccountDialogState extends State<AccountDialog> {
-  TextEditingController _controller = TextEditingController();
+  final TextEditingController _controller = TextEditingController();
   String name = '';
   bool isEdit = false;
   late Account account;
@@ -41,8 +40,8 @@ class _AccountDialogState extends State<AccountDialog> {
   }
 
   addAccount() async {
-    this.name = _controller.text;
-    if (name.trim().length <= 0) {
+    name = _controller.text;
+    if (name.trim().isEmpty) {
       return;
     }
     account.name = name;
@@ -56,20 +55,19 @@ class _AccountDialogState extends State<AccountDialog> {
     } else {
       await repo.updateAccount(account.id!, account.name, account.currency);
     }
-    print(account);
     widget.callback();
   }
 
   @override
   Widget build(BuildContext context) {
-    return new AlertDialog(
-      title: new Text(isEdit ? "Update Account" : "Add Account"),
+    return AlertDialog(
+      title: Text(isEdit ? "Update Account" : "Add Account"),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _controller,
-            decoration: new InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Name',
             ),
           ),
@@ -97,7 +95,7 @@ class _AccountDialogState extends State<AccountDialog> {
         ),
         ElevatedButton(
           onPressed: () async {
-            await this.addAccount();
+            await addAccount();
             Navigator.pop(context);
           },
           child: Text(isEdit ? "Update" : "Add"),

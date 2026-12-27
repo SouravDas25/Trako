@@ -1,10 +1,8 @@
+import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/ErrorUtil.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
-import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
 import 'package:tracko/component/DeleteDialog.dart';
 import 'package:tracko/component/LoadingDialog.dart';
-import 'package:tracko/component/PaddedText.dart';
 import 'package:tracko/component/month_picker_dialog.dart';
 import 'package:tracko/models/user.dart';
 import 'package:tracko/pages/account_page/AccountPage.dart';
@@ -19,7 +17,6 @@ import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/api_client.dart';
 import 'package:tracko/di/di.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:intl/intl.dart' as DateFormatter;
 
@@ -44,7 +41,7 @@ class _SettingsPage extends State<SettingsPage> {
     try {
       user = await sl<SessionService>().fetchMe();
     } catch (e) {
-      print("Error loading user: $e");
+      AppLog.e('Error loading user', e);
     }
     setState(() {});
   }
@@ -273,7 +270,6 @@ class _SettingsPage extends State<SettingsPage> {
                   backgroundColor:
                       Theme.of(context).primaryColor.withOpacity(0.1),
                   child: user == null ||
-                          user!.profilePic == null ||
                           user!.profilePic.isEmpty
                       ? Image.asset("assets/images/user-avatar.png")
                       : ClipOval(child: Image.network(user!.profilePic)),

@@ -13,6 +13,8 @@ Tracko is an expense management application with:
 - **`frontend/`** — Flutter cross-platform mobile app
 - **`cli/`** — Python CLI for API testing and database seeding
 
+Read the guide for the part you change before you write code: `docs/steering/backend-conventions.md`, `docs/steering/ui-design-principles.md` (Flutter) or `docs/steering/cli-conventions.md`.
+
 ## Commands
 
 ### Backend (Spring Boot)
@@ -52,6 +54,9 @@ flutter run
 
 # Run Flutter tests
 flutter test
+
+# Check for dead code and mistakes. Has to stay free of warnings.
+flutter analyze --no-fatal-infos
 
 # Generate JSON serialization code
 flutter pub run build_runner build --delete-conflicting-outputs
@@ -114,7 +119,8 @@ The transaction system has a deliberate read/write split:
 - `Transaction.getRenderedTransactionType()` returns 3 for the debit leg of a transfer
 
 **Write flow**:
-- All writes go through `TransactionWriteService.createTransaction(userId, TransactionRequest)`
+- All writes go through `TransactionWriteService`: `createUnifiedTransaction`, `updateTransaction` and `deleteUnifiedTransaction`. They handle regular transactions as well as transfers, and record the change in the history
+- Do not use `TransactionWriteService.createTransaction` in new code. It turns a transfer into a plain expense, and skips the validation and the history. Only recurring transactions and older tests still call it
 - `TransactionRequest` is the single inbound model for all transaction creates/updates
 - `TransactionValidationService` handles ownership checks: `validateAccountOwnership`, `validateCategoryOwnership` — throws `AuthorizationException` on failure
 - `AuthorizationException` and `UserNotLoggedInException` are handled globally by `GlobalExceptionHandler` returning 401 — no need for local try-catch in controllers
@@ -150,7 +156,22 @@ Liquibase manages schema via `backend/src/main/resources/db/changelog/db.changel
 - **HTTP**: `dio` client wrapped in `ApiClient` service
 - **API config**: `frontend/lib/config/api_config.dart` — base URL configurable at runtime (stored in `SharedPreferences`); Android emulator uses `10.0.2.2:8080`
 - **Repositories**: One repository class per domain entity in `frontend/lib/repositories/`
-- **State**: Page-level stateful widgets; no global state manager
+- **State**: Page-level stateful widgets; no global state manager. Larger pages keep their state and logic in a `ChangeNotifier` in the page's own `controllers/` folder (e.g. `stats_page`, `smart_add_item`), and their parts in `components/`
+- **Logs**: `AppLog` (`frontend/lib/Utils/AppLog.dart`), not `print`, which also writes in release builds
+
+Use the shared widgets in `frontend/lib/component/` before you write a new one:
+
+| For | Use |
+|---|---|
+| An amount of money | `AmountText` |
+| A dropdown | `AppPillDropdown` (filter bars), `AppInlineDropdown` (inside a row), `AppFormDropdown` (forms), `AppBottomSheetPicker` |
+| A page that loads first | `AsyncLoadState`, with `LoadErrorView` in `fallbackWidget` |
+| A list of transactions | `SmartTransactionList` (loads by itself), `TransactionListWidget` (shows a given list), `TransactionTile` (one row) |
+| No accounts yet | `NoAccountsView` |
+| Picking a month | `showMonthPicker` |
+| Picking a date range | `showCustomDateRangePicker` in `pages/analytics_page/components/` |
+| A message to the user | `FlushDialog.flash`, with `ErrorUtil.message(e)` for an error |
+| A dialog to edit something | `AccountDialog`, `CategoryDialog`, `ContactDialog` |
 
 ### Integration Tests
 

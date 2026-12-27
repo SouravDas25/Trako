@@ -368,9 +368,9 @@ class SplitManagerSection extends StatelessWidget {
                                       ),
                                       if (!isYouRow &&
                                           element?.phoneNo != null &&
-                                          element!.phoneNo!.isNotEmpty)
+                                          element!.phoneNo.isNotEmpty)
                                         Text(
-                                          element.phoneNo!,
+                                          element.phoneNo,
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: Theme.of(context).hintColor,

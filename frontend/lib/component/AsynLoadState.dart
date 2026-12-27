@@ -9,16 +9,16 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
 
   @mustCallSuper
   void loadCompleteView() {
-    this.__isLoading = false;
-    this.__isError = false;
-    if (this.mounted) setState(() {});
+    __isLoading = false;
+    __isError = false;
+    if (mounted) setState(() {});
   }
 
   @mustCallSuper
   void loadFallbackView() {
-    this.__isLoading = false;
-    this.__isError = true;
-    if (this.mounted) setState(() {});
+    __isLoading = false;
+    __isError = true;
+    if (mounted) setState(() {});
   }
 
   Widget loadingWidget(BuildContext context) {
@@ -33,7 +33,7 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
   @override
   void initState() {
     super.initState();
-    this.asyncLoad();
+    asyncLoad();
   }
 
 //  @override
@@ -58,10 +58,10 @@ abstract class AsyncLoadState<T extends StatefulWidget> extends State<T> {
 
   @override
   Widget build(BuildContext context) {
-    if (this.__isLoading == true) {
+    if (__isLoading == true) {
       return loadingWidget(context);
     }
-    if (this.__isLoading == false && this.__isError == true) {
+    if (__isLoading == false && __isError == true) {
       return fallbackWidget(context);
     }
     return completeWidget(context);

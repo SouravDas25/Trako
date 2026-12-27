@@ -1,6 +1,5 @@
 import 'package:tracko/Utils/ChartUtil.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'Indicator.dart';
@@ -55,7 +54,7 @@ class CategoryChart extends StatelessWidget {
     final chartHeight =
         (MediaQuery.of(context).size.height * 0.45).clamp(240.0, 520.0);
 //    print(seriesList.length);
-    if (seriesList.length <= 0) {
+    if (seriesList.isEmpty) {
       return SizedBox(
         width: double.infinity,
         height: chartHeight,

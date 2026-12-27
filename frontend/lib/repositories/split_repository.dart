@@ -87,7 +87,7 @@ class SplitRepository {
 
   Map<String, dynamic> _fromLegacy(legacy.Split s) => {
         'transactionId': s.transactionId,
-        'userId': s.userId?.toString(),
+        'userId': s.userId.toString(),
         'contactId': s.contactId,
         'amount': s.amount,
         'weight': s.weight,

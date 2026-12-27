@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tracko/Utils/ErrorUtil.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/models/account.dart';

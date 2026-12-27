@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/component/load_error_view.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
 import 'package:tracko/controllers/TransactionController.dart';
@@ -29,7 +28,7 @@ class YearlySummaryView extends StatefulWidget {
 }
 
 class _YearlySummaryViewState extends RefreshableState<YearlySummaryView> {
-  RefreshController _refreshController = RefreshController();
+  final RefreshController _refreshController = RefreshController();
   List<TransactionPeriodSummary> _summaries = [];
   bool _isLoading = false;
 

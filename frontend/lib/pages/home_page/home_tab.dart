@@ -1,15 +1,11 @@
-import 'package:tracko/Utils/SettingUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/pages/budget_page/budget_page.dart';
-import 'package:tracko/pages/home_page/home_page.dart';
 import 'package:tracko/pages/settings_page/settings_page.dart';
 import 'package:tracko/pages/stats_page/stats_page.dart';
 import 'package:tracko/pages/split_page/SplitPage.dart';
 import 'package:tracko/pages/transaction_list_page/transaction_list_page.dart';
-import 'package:tracko/pages/account_page/AccountPage.dart';
 import 'package:tracko/pages/account_page/accounts_overview_page.dart';
 import 'package:tracko/pages/analytics_page/analytics_page.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 const double tabIconSize = 30.0;
@@ -17,7 +13,7 @@ const double tabIconSize = 30.0;
 class HomeTab extends StatefulWidget {
   @override
   State<StatefulWidget> createState() {
-    return new _HomeTab();
+    return _HomeTab();
   }
 }
 
@@ -78,9 +74,9 @@ class _HomeTab extends State<HomeTab> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final double _width = MediaQuery.of(context).size.width;
-    final bool isWide = _width >= 900;
-    final bool isVeryWide = _width >= 1200;
+    final double width = MediaQuery.of(context).size.width;
+    final bool isWide = width >= 900;
+    final bool isVeryWide = width >= 1200;
     return Scaffold(
       key: const Key('home_scaffold'),
       bottomNavigationBar: isWide

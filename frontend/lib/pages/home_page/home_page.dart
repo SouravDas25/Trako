@@ -59,7 +59,7 @@ class _HomePageState extends RefreshableState<HomePage>
   @override
   asyncLoad() async {
     await initData();
-    this.loadCompleteView();
+    loadCompleteView();
   }
 
   initData() async {
@@ -68,9 +68,8 @@ class _HomePageState extends RefreshableState<HomePage>
     totalAmount = await TransactionController.getCurrentMonthTotal();
     seriesList = await CategoryController.getPieChartData();
     previousTotal = await TransactionController.getPreviousMonthTotal();
-    print("$totalAmount");
     totalAmount = totalAmount + previousTotal;
-    if (this.mounted) {
+    if (mounted) {
       setState(() {});
     }
   }
@@ -86,10 +85,11 @@ class _HomePageState extends RefreshableState<HomePage>
   void refresh() async {
 //    refreshController.sendBack(true, RefreshStatus.refreshing);
     await initData();
-    if (this.mounted)
+    if (mounted) {
       setState(() {
         refreshController.refreshCompleted();
       });
+    }
   }
 
   @override

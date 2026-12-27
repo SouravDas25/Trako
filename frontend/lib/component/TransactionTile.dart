@@ -1,3 +1,4 @@
+import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/ErrorUtil.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/WidgetUtil.dart';
@@ -28,12 +29,10 @@ class TransactionTile extends StatelessWidget {
       return;
     }
     WidgetUtil.toast("Transaction removed");
-    if (this.deleteCallback != null) {
-      try {
-        this.deleteCallback(parent, transaction);
-      } catch (e) {
-        print(e.toString());
-      }
+    try {
+      deleteCallback(parent, transaction);
+    } catch (e) {
+      AppLog.e('The delete callback failed', e);
     }
   }
 
@@ -44,17 +43,17 @@ class TransactionTile extends StatelessWidget {
       builder: (BuildContext context) {
         // return object of type Dialog
         return AlertDialog(
-          title: new Text("Delete Transaction"),
-          content: new Text("Are you sure you want to delete this transaction?"),
+          title: Text("Delete Transaction"),
+          content: Text("Are you sure you want to delete this transaction?"),
           actions: <Widget>[
-            new TextButton(
-              child: new Text("No"),
+            TextButton(
+              child: Text("No"),
               onPressed: () {
                 Navigator.pop(context);
               },
             ),
-            new TextButton(
-              child: new Text("Yes"),
+            TextButton(
+              child: Text("Yes"),
               onPressed: deleteTransactionAndCallback,
             ),
           ],
@@ -74,7 +73,7 @@ class TransactionTile extends StatelessWidget {
       try {
         (parent as dynamic).refresh();
       } catch (e) {
-        print("Parent refresh failed: $e");
+        AppLog.e('Parent refresh failed', e);
       }
     }
   }
@@ -129,7 +128,7 @@ class TransactionTile extends StatelessWidget {
                 try {
                   (parent as dynamic).refresh();
                 } catch (e) {
-                  print("Parent refresh failed: $e");
+                  AppLog.e('Parent refresh failed', e);
                 }
               }
             },
@@ -196,7 +195,7 @@ class TransactionTile extends StatelessWidget {
     final count = t.contacts.length;
     return count > 0
         ? "${t.category?.name ?? ''} • $count ${count == 1 ? 'contact' : 'contacts'}"
-        : "${t.category?.name ?? 'Uncategorized'}";
+        : t.category?.name ?? 'Uncategorized';
   }
 
   Widget _buildAvatar(BuildContext context) {

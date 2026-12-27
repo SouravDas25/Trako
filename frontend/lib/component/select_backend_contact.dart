@@ -13,6 +13,7 @@ class SelectBackendContactPage extends StatefulWidget {
   const SelectBackendContactPage({Key? key, required this.selected})
       : super(key: key);
 
+  @override
   createState() {
     return _SelectBackendContactList();
   }
@@ -37,7 +38,7 @@ class _SelectBackendContactList
   bool get _isButtonDisabled =>
       selectedContacts.isEmpty && widget.selected.isEmpty;
 
-  TextEditingController searchController = new TextEditingController();
+  TextEditingController searchController = TextEditingController();
   String filter = '';
 
   @override
@@ -67,9 +68,9 @@ class _SelectBackendContactList
   asyncLoad() async {
     try {
       await refreshContacts();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -116,7 +117,7 @@ class _SelectBackendContactList
 
   @override
   Widget completeWidget(BuildContext context) {
-    ListTile _buildListTile(_CustomContact customContact) {
+    ListTile buildListTile(_CustomContact customContact) {
       return ListTile(
         leading: WidgetUtil.textAvatar(customContact.contact.name),
         title: Text(customContact.contact.name),
@@ -178,8 +179,8 @@ class _SelectBackendContactList
         child: ListView.builder(
       itemCount: visibleContacts.length,
       itemBuilder: (BuildContext context, int index) {
-        _CustomContact _contact = visibleContacts[index];
-        return _buildListTile(_contact);
+        _CustomContact contact = visibleContacts[index];
+        return buildListTile(contact);
       },
     )));
 

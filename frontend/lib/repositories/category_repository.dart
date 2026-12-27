@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import '../config/api_config.dart';
 import '../models/category.dart' as legacy;
 import '../services/api_client.dart';

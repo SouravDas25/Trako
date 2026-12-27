@@ -1,7 +1,5 @@
-import 'dart:async';
 
 import 'package:tracko/models/transaction.dart';
-import 'package:tracko/models/user.dart';
 
 class Category {
   int? id;

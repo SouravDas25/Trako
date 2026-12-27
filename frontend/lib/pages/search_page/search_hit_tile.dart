@@ -4,7 +4,6 @@ import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/highlight_text.dart';
 import 'package:tracko/models/search_hit.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
-import 'package:tracko/Utils/enums.dart';
 
 /// A widget that displays a search hit result with highlighted text and relevance indicator.
 ///

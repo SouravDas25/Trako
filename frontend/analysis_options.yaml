@@ -1,20 +1,15 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
-
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
+# Settings for `flutter analyze --no-fatal-infos`, which has to stay free of
+# warnings. An unused import or a check that can never be true is a warning, so
+# that dead code shows up when it appears.
+include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
-    - lib/scratch/**
-    - lib/**/*.jorm.dart
-    - lib/**/*.g.dart
-    - test/**
     - build/**
+    - lib/**/*.g.dart
+    # ServerUtilTest.dart in there tests a class that no longer exists.
+    - test/**
+    # `flutter pub get` adds these again if they are missing.
     - android/**
     - ios/**
     - web/**
@@ -23,40 +18,21 @@ analyzer:
     - linux/**
   errors:
     todo: ignore
+    # Nearly all of these are withOpacity, and Flutter's own move of the material
+    # library to a package.
     deprecated_member_use: ignore
-    deprecated_member_use_from_same_package: ignore
-    not_initialized_non_nullable_instance_field: ignore
-    not_assigned_potentially_non_nullable_local_variable: warning
-    invalid_assignment: warning
-    unnecessary_null_comparison: ignore
-    unused_import: ignore
-    unnecessary_import: ignore
-    unnecessary_type_check: ignore
-    unused_element: ignore
-    unnecessary_non_null_assertion: ignore
-    unused_local_variable: ignore
-    invalid_use_of_protected_member: ignore
-    must_be_immutable: ignore
-    override_on_non_overriding_member: ignore
-    invalid_null_aware_operator: ignore
-    dead_null_aware_expression: ignore
-    body_might_complete_normally_nullable: ignore
-    unchecked_use_of_nullable_value: ignore
 
 linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
-
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+    # Style that the older code does not follow yet. To turn one on, remove its
+    # line and fix what `flutter analyze` then reports.
+    constant_identifier_names: false
+    file_names: false
+    library_prefixes: false
+    library_private_types_in_public_api: false
+    prefer_const_constructors: false
+    prefer_const_constructors_in_immutables: false
+    prefer_const_literals_to_create_immutables: false
+    sort_child_properties_last: false
+    use_key_in_widget_constructors: false
+    use_super_parameters: false

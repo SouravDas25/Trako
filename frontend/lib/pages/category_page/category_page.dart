@@ -32,9 +32,9 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   asyncLoad() async {
     try {
       await initData();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -54,10 +54,11 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   void deleteDialog(int id) async {
     try {
       await CategoryController.deleteCategory(id);
-      if (this.mounted)
+      if (mounted) {
         FlushDialog.flash(context, "Success", "Category Deleted.");
+      }
     } catch (e) {
-      if (this.mounted) FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+      if (mounted) FlushDialog.flash(context, "Error", ErrorUtil.message(e));
     }
     setState(() {
       initData();

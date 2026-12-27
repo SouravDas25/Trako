@@ -5,31 +5,28 @@ import 'package:tracko/di/di.dart';
 
 class ContactDialog extends StatelessWidget {
   final Function callback;
-  Contact? contact;
-  bool isEdit = false;
+  final Contact contact;
+  final bool isEdit;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
 
-  ContactDialog({required this.callback, this.contact}) {
-    if (this.contact != null) {
-      isEdit = true;
-      _nameController.text = this.contact?.name ?? '';
-      _phoneController.text = this.contact?.phoneNo ?? '';
-      _emailController.text = this.contact?.email ?? '';
-    } else {
-      this.contact = Contact();
-    }
+  ContactDialog({required this.callback, Contact? contact})
+      : contact = contact ?? Contact(),
+        isEdit = contact != null {
+    _nameController.text = this.contact.name;
+    _phoneController.text = this.contact.phoneNo;
+    _emailController.text = this.contact.email;
   }
 
   Future<void> upsertContact() async {
     final name = _nameController.text.trim();
-    if (name.length <= 0) {
+    if (name.isEmpty) {
       return;
     }
 
-    final c = contact ?? Contact();
+    final c = contact;
     c.name = name;
     c.phoneNo = _phoneController.text.trim();
     c.email = _emailController.text.trim();
