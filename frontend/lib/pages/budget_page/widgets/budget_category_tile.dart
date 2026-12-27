@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
-import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/models/budget_category.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'dart:math' as math;

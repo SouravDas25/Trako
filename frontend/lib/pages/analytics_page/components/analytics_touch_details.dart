@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/component/amount_text.dart';
-import 'package:tracko/pages/stats_page/components/stats_line_chart.dart';
+import 'package:tracko/pages/stats_page/components/line_chart/touched_point.dart';
 
 class AnalyticsTouchDetails extends StatefulWidget {
   final TouchedPointData data;

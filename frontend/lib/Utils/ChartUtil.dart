@@ -1,4 +1,3 @@
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -13,7 +12,7 @@ class ChartEntry {
 
   @override
   String toString() {
-    return "{${this.key} : ${this.label} -> ${this.value}}";
+    return "{$key : $label -> $value}";
   }
 }
 

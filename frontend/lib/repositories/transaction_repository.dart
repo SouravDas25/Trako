@@ -6,7 +6,6 @@ import '../models/contact.dart' as legacy_contact;
 import '../models/split.dart' as legacy_split;
 import '../services/api_client.dart';
 import '../Utils/enums.dart';
-import '../Utils/AppLog.dart';
 
 import '../models/transaction_period_summary.dart';
 import '../models/transaction_history_entry.dart';
@@ -20,7 +19,7 @@ class TransactionRepository {
       {List<int>? accountIds, int? categoryId}) async {
     final isSingleAccount = accountIds != null && accountIds.length == 1;
     final path = isSingleAccount
-        ? "${ApiConfig.accounts}/${accountIds!.first}/summary/monthly"
+        ? "${ApiConfig.accounts}/${accountIds.first}/summary/monthly"
         : "${ApiConfig.transactions}/summary/monthly";
 
     final res = await _api.get<List<dynamic>>(
@@ -39,7 +38,7 @@ class TransactionRepository {
       {List<int>? accountIds, int? categoryId}) async {
     final isSingleAccount = accountIds != null && accountIds.length == 1;
     final path = isSingleAccount
-        ? "${ApiConfig.accounts}/${accountIds!.first}/summary/yearly"
+        ? "${ApiConfig.accounts}/${accountIds.first}/summary/yearly"
         : "${ApiConfig.transactions}/summary/yearly";
 
     final res = await _api.get<List<dynamic>>(
@@ -64,10 +63,9 @@ class TransactionRepository {
     int size = 500,
     bool expand = false,
   }) async {
-    final now = DateTime.now();
     final isSingleAccount = accountIds != null && accountIds.length == 1;
     final path = isSingleAccount
-        ? "${ApiConfig.accounts}/${accountIds!.first}/transactions"
+        ? "${ApiConfig.accounts}/${accountIds.first}/transactions"
         : ApiConfig.transactions;
 
     final res = await _api.get<Map<String, dynamic>>(
@@ -111,7 +109,7 @@ class TransactionRepository {
   }) async {
     final isSingleAccount = accountIds != null && accountIds.length == 1;
     final path = isSingleAccount
-        ? "${ApiConfig.accounts}/${accountIds!.first}/transactions"
+        ? "${ApiConfig.accounts}/${accountIds.first}/transactions"
         : ApiConfig.transactions;
 
     final res = await _api.get<Map<String, dynamic>>(
@@ -334,8 +332,9 @@ class TransactionRepository {
     // Transfer fields
     if (t.toAccountId != null) payload['toAccountId'] = t.toAccountId;
     if (t.fromAccountId != null) payload['fromAccountId'] = t.fromAccountId;
-    if (t.linkedTransactionId != null)
+    if (t.linkedTransactionId != null) {
       payload['linkedTransactionId'] = t.linkedTransactionId;
+    }
 
     // Always send original currency fields as required by backend
     payload['originalCurrency'] = t.originalCurrency;

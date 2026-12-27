@@ -4,6 +4,7 @@ import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
 import 'package:tracko/component/CategoryDialog.dart';
 import 'package:tracko/component/FLushDialog.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/component/screen.dart';
 import 'package:tracko/controllers/CategoryController.dart';
 import 'package:tracko/models/category.dart';
@@ -32,9 +33,9 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   asyncLoad() async {
     try {
       await initData();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -54,10 +55,11 @@ class _category_page extends AsyncLoadState<CategoryPage> {
   void deleteDialog(int id) async {
     try {
       await CategoryController.deleteCategory(id);
-      if (this.mounted)
+      if (mounted) {
         FlushDialog.flash(context, "Success", "Category Deleted.");
+      }
     } catch (e) {
-      if (this.mounted) FlushDialog.flash(context, "Error", ErrorUtil.message(e));
+      if (mounted) FlushDialog.flash(context, "Error", ErrorUtil.message(e));
     }
     setState(() {
       initData();
@@ -90,7 +92,8 @@ class _category_page extends AsyncLoadState<CategoryPage> {
                 margin: EdgeInsets.all(2),
                 child: ListTile(
                   contentPadding: EdgeInsets.all(8),
-                  leading: WidgetUtil.textAvatar(categories[i].name),
+                  leading:
+                      InitialsAvatar(categories[i].name, size: 40, isMuted: true),
                   title: Text(
                     categories[i].name,
                     style: WidgetUtil.defaultTextStyle(),

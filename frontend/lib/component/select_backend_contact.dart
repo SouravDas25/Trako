@@ -1,5 +1,5 @@
-import 'package:tracko/Utils/WidgetUtil.dart';
 import 'package:tracko/component/AsynLoadState.dart';
+import 'package:tracko/component/initials_avatar.dart';
 import 'package:tracko/component/load_error_view.dart';
 import 'package:tracko/models/contact.dart';
 import 'package:tracko/repositories/contact_repository.dart';
@@ -13,6 +13,7 @@ class SelectBackendContactPage extends StatefulWidget {
   const SelectBackendContactPage({Key? key, required this.selected})
       : super(key: key);
 
+  @override
   createState() {
     return _SelectBackendContactList();
   }
@@ -37,7 +38,7 @@ class _SelectBackendContactList
   bool get _isButtonDisabled =>
       selectedContacts.isEmpty && widget.selected.isEmpty;
 
-  TextEditingController searchController = new TextEditingController();
+  TextEditingController searchController = TextEditingController();
   String filter = '';
 
   @override
@@ -67,9 +68,9 @@ class _SelectBackendContactList
   asyncLoad() async {
     try {
       await refreshContacts();
-      this.loadCompleteView();
+      loadCompleteView();
     } catch (_) {
-      this.loadFallbackView();
+      loadFallbackView();
     }
   }
 
@@ -116,9 +117,10 @@ class _SelectBackendContactList
 
   @override
   Widget completeWidget(BuildContext context) {
-    ListTile _buildListTile(_CustomContact customContact) {
+    ListTile buildListTile(_CustomContact customContact) {
       return ListTile(
-        leading: WidgetUtil.textAvatar(customContact.contact.name),
+        leading: InitialsAvatar(customContact.contact.name,
+            size: 40, isMuted: true),
         title: Text(customContact.contact.name),
         subtitle: Text(
           customContact.contact.phoneNo.isNotEmpty
@@ -166,7 +168,8 @@ class _SelectBackendContactList
         child: Row(
             children: selectedContacts
                 .map((cc) => Chip(
-                      avatar: WidgetUtil.textAvatar(cc.contact.name),
+                      avatar: InitialsAvatar(cc.contact.name,
+                          size: 40, isMuted: true),
                       onDeleted: () => onCheckBoxHit(cc, false),
                       label: Text(cc.contact.name),
                     ))
@@ -178,8 +181,8 @@ class _SelectBackendContactList
         child: ListView.builder(
       itemCount: visibleContacts.length,
       itemBuilder: (BuildContext context, int index) {
-        _CustomContact _contact = visibleContacts[index];
-        return _buildListTile(_contact);
+        _CustomContact contact = visibleContacts[index];
+        return buildListTile(contact);
       },
     )));
 

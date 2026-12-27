@@ -1,11 +1,10 @@
+import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/di/di.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:timeago/timeago.dart' as timeago;
 
 const double billion = 1000000000;
 const double million = 1000000;
@@ -18,7 +17,7 @@ class CommonUtil {
   static String humanDate(var date, {format}) {
     if (date.runtimeType == String) {
       if (format != null) {
-        DateFormat dfrmt = new DateFormat(format);
+        DateFormat dfrmt = DateFormat(format);
         date = dfrmt.parse(date);
       } else {
         date = DateTime.parse(date);
@@ -29,9 +28,6 @@ class CommonUtil {
   }
 
   static String toCurrency(double amount, {String? currencyCode}) {
-    if (amount == null) {
-      amount = 0;
-    }
     String symbol = sl<SessionService>().currentCurrencySymbol;
     String code = currencyCode ?? 'INR';
     if (currencyCode != null) {
@@ -80,16 +76,20 @@ class CommonUtil {
     // Place negative sign after symbol (e.g., ₹-9.88 lakh)
     if (isNegative) {
       if (formatted.startsWith(symbol)) {
-        formatted = symbol + '-' + formatted.substring(symbol.length);
+        formatted = '$symbol-${formatted.substring(symbol.length)}';
       } else if (formatted.startsWith('¥')) {
         // For JPY/CNY
-        formatted = '¥-' + formatted.substring(1);
+        formatted = '¥-${formatted.substring(1)}';
       } else {
-        formatted = '-' + formatted;
+        formatted = '-$formatted';
       }
     }
     return formatted;
   }
+
+  /// The number in an amount field, or 0 if there is none.
+  static double parseAmount(String text) =>
+      double.tryParse(text.replaceAll(",", "")) ?? 0.0;
 
   /// Formats an amount with a specific currency code, using the same logic as
   /// [toCurrency] but allowing the caller to override the currency.
@@ -115,9 +115,9 @@ class CommonUtil {
 
     if (names.length > 1) {
       String lastname = names[names.length - 1].trim();
-      if (lastname.length > 0) {
+      if (lastname.isNotEmpty) {
         lastname = lastname.substring(0, 1);
-        RegExp exp = new RegExp(r"[a-zA-Z]+");
+        RegExp exp = RegExp(r"[a-zA-Z]+");
         if (exp.hasMatch(lastname)) initials += lastname.toLowerCase();
       }
     }
@@ -127,15 +127,13 @@ class CommonUtil {
   static bool isDigit(int rune) => rune ^ 0x30 <= 9;
 
   static String charAt(String subject, int position) {
-    if (subject is! String ||
-        subject.length <= position ||
-        subject.length + position < 0) {
+    if (subject.length <= position || subject.length + position < 0) {
       return '';
     }
 
-    int _realPosition = position < 0 ? subject.length + position : position;
+    int realPosition = position < 0 ? subject.length + position : position;
 
-    return subject[_realPosition];
+    return subject[realPosition];
   }
 
   static String extractPhoneNumber(String s) {
@@ -146,14 +144,11 @@ class CommonUtil {
       String sb = "";
       for (i = 0; i < len; i++) {
         int c = int.tryParse(charAt(s, i)) ?? 0;
-        //      print(c);
-        if (c != null) {
-          sb += c.toString();
-        }
+        sb += c.toString();
       }
       return sb.substring(sb.length - 10, sb.length);
     } catch (e) {
-      print(e);
+      AppLog.e('No phone number in the text', e);
     }
     return '';
   }

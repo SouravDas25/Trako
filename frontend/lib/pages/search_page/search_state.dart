@@ -7,7 +7,6 @@ import 'package:tracko/di/di.dart';
 import 'package:tracko/exceptions/search_exception.dart';
 import 'package:tracko/models/search_filters.dart';
 import 'package:tracko/models/search_hit.dart';
-import 'package:tracko/models/search_result.dart';
 import 'package:tracko/repositories/search_repository.dart';
 
 /// Manages search state and business logic for the transaction search feature.

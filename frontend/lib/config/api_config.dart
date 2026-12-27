@@ -32,8 +32,9 @@ class ApiConfig {
   }
 
   static Future<void> loadBaseUrl() async {
-    if (kIsWeb)
+    if (kIsWeb) {
       return; // Web usually doesn't need dynamic host configuration in this context
+    }
     final prefs = await SharedPreferences.getInstance();
     String? url = prefs.getString('api_base_url');
     if (url != null && url.endsWith('/')) {

@@ -1,4 +1,3 @@
-import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/pages/analytics_page/models/analytics_models.dart';
 import 'package:tracko/services/api_client.dart';

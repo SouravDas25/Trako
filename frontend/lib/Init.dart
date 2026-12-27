@@ -5,7 +5,6 @@ import 'package:tracko/services/SessionService.dart';
 import 'package:tracko/services/api_client.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/HealthCheckUtil.dart';
-import 'package:dio/dio.dart';
 import 'package:tracko/services/auth_service.dart';
 
 class InitializeApp {

@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/models/account.dart';
@@ -54,12 +53,12 @@ class Transaction {
   }
 
   Transaction.defaultObject() {
-    this.transactionType = TransactionType.DEBIT;
-    this.comments = "";
-    this.amount = 0.0;
-    this.date = DateTime.now();
-    this.name = "";
-    this.accountId = 0;
-    this.categoryId = 0;
+    transactionType = TransactionType.DEBIT;
+    comments = "";
+    amount = 0.0;
+    date = DateTime.now();
+    name = "";
+    accountId = 0;
+    categoryId = 0;
   }
 }

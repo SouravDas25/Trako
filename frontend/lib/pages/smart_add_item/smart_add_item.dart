@@ -11,7 +11,7 @@ import 'package:tracko/pages/smart_add_item/components/amount_input_section.dart
 import 'package:tracko/pages/smart_add_item/components/transaction_details_form.dart';
 import 'package:tracko/pages/smart_add_item/components/split_manager_section.dart';
 import 'package:tracko/pages/smart_add_item/components/comments_section.dart';
-
+import 'package:tracko/pages/smart_add_item/components/form_section_header.dart';
 
 class SmartAddItemPage extends StatefulWidget {
   final Transaction transaction;
@@ -172,8 +172,8 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
                   onCurrencyChanged: _controller.setCurrency,
                 ),
                 SizedBox(height: 10),
-                _sectionHeader(
-                    context, "Details", Icons.receipt_long_outlined),
+                const FormSectionHeader(
+                    title: "Details", icon: Icons.receipt_long_outlined),
                 SizedBox(height: 4),
                 TransactionDetailsForm(
                   transactionType: _controller.transactionType,
@@ -203,25 +203,16 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
                 if (_controller.transactionType == TransactionType.DEBIT) ...[
                   SizedBox(height: 10),
                   SplitManagerSection(
+                    split: _controller.split,
                     isLoading: _controller.isLoading,
                     frequentSplitters: _controller.frequentSplitters,
-                    splitList: _controller.splitList,
-                    mode: _controller.splitMode,
-                    valueControllers: _controller.splitValueControllers,
-                    shares: _controller.splitShares,
                     currencySymbol: _controller.selectedCurrency,
-                    onCallSplitPage: () => _controller.callSplitPage(context),
-                    onAddSplit: _controller.addSplit,
-                    onDeleteSplit: _controller.removeSplit,
-                    onModeChanged: _controller.setSplitMode,
-                    onValueChanged: _controller.onSplitValueChanged,
-                    isFixed: _controller.isSplitFixed,
-                    onRelease: _controller.releaseSplit,
+                    onPickContacts: () => _controller.callSplitPage(context),
                   ),
                 ],
                 SizedBox(height: 10),
-                _sectionHeader(
-                    context, "Notes", Icons.sticky_note_2_outlined),
+                const FormSectionHeader(
+                    title: "Notes", icon: Icons.sticky_note_2_outlined),
                 SizedBox(height: 4),
                 CommentsSection(controller: _controller.commentsController),
                 SizedBox(height: 12),
@@ -230,24 +221,6 @@ class _SmartAddItemPage extends State<SmartAddItemPage> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _sectionHeader(BuildContext context, String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: Theme.of(context).hintColor),
-        SizedBox(width: 6),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).hintColor,
-            letterSpacing: 0.5,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,17 +1,10 @@
-import 'package:tracko/Utils/CommonUtil.dart';
-import 'package:tracko/Utils/ConstantUtil.dart';
 import 'package:tracko/Utils/SettingUtil.dart';
 import 'package:tracko/Utils/enums.dart';
-import 'package:tracko/Utils/AppLog.dart';
-import 'package:tracko/controllers/SplitController.dart';
-import 'package:tracko/controllers/UserController.dart';
 import 'package:tracko/models/contact.dart' as backend;
 import 'package:tracko/models/account.dart';
-import 'package:tracko/models/category.dart';
 import 'package:tracko/models/split.dart';
 import 'package:tracko/models/transaction.dart';
 import 'package:tracko/models/paginated_transactions.dart';
-import 'package:tracko/models/user.dart';
 import 'package:tracko/repositories/transaction_repository.dart';
 import 'package:tracko/repositories/split_repository.dart';
 import 'package:tracko/repositories/contact_repository.dart';
@@ -340,7 +333,7 @@ class TransactionController {
   static Future<Transaction> fromJson(dynamic jsonResponse) async {
     bool valid = jsonResponse['valid'];
     if (!valid) return Transaction();
-    Transaction transaction = new Transaction();
+    Transaction transaction = Transaction();
     transaction.amount = jsonResponse['amounts'][0];
     transaction.comments = jsonResponse['request']['text'];
     transaction.date = DateTime.parse(jsonResponse['request']['date']);

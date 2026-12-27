@@ -80,146 +80,19 @@ class TransactionDetailsForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTransfer = transactionType == TransactionType.TRANSFER;
     return Column(
       children: [
-        // Date Picker
-        DateTimeField(
-          initialValue: date,
-          format: DateFormat('dd-MMM-yyyy'),
-          readOnly: true,
-          resetIcon: null,
-          decoration: _fieldDecoration(context,
-              label: dateLabel, icon: Icons.calendar_today_outlined),
-          onShowPicker: (context, currentValue) {
-            return showDatePicker(
-                context: context,
-                firstDate: DateTime(1900),
-                initialDate: currentValue ?? DateTime.now(),
-                lastDate: DateTime(2100));
-          },
-          onChanged: (date) {
-            onDateChanged(date ?? DateTime.now());
-          },
-        ),
-        SizedBox(height: 10),
-
-        // Category (if not transfer)
-        if (transactionType != TransactionType.TRANSFER) ...[
-          Row(
-            children: [
-              Expanded(
-                child: AppBottomSheetPicker<Category>(
-                  key: const Key('add_category_picker'),
-                  value: _findCategory(categoryId),
-                  items: filteredCategories,
-                  title: 'Select Category',
-                  labelBuilder: (c) => c.name,
-                  iconBuilder: (c) => Icons.category_outlined,
-                  onSelected: (c) => onCategoryChanged(c?.id ?? 0),
-                  allItemsLabel: 'Category',
-                  isExpanded: true,
-                ),
-              ),
-              SizedBox(width: 10),
-              _addButton(context, onTap: onAddCategory == null ? null : () {
-                showDialog(
-                  context: context,
-                  builder: (_) => CategoryDialog(
-                    callback: onAddCategory!,
-                    categoryType: transactionType == TransactionType.CREDIT
-                        ? 'INCOME'
-                        : 'EXPENSE',
-                  ),
-                );
-              }),
-            ],
-          ),
-          SizedBox(height: 10),
+        _date(context),
+        const SizedBox(height: 10),
+        if (isTransfer)
+          ..._transferAccounts()
+        else ...[
+          _category(context),
+          const SizedBox(height: 10),
+          _account(context),
         ],
-
-        // Accounts
-        if (transactionType == TransactionType.TRANSFER) ...[
-          Row(
-            children: [
-              Expanded(
-                child: AppBottomSheetPicker<Account>(
-                  value: _findAccount(transferFromAccountId),
-                  items: accounts,
-                  title: 'Select From Account',
-                  labelBuilder: (a) => a.name,
-                  iconBuilder: (a) => Icons.account_balance_wallet_outlined,
-                  onSelected: (a) => onTransferFromAccountChanged(a?.id ?? 0),
-                  allItemsLabel: 'From Account',
-                  isExpanded: true,
-                ),
-              ),
-              if (onSwapTransferAccounts != null) ...[
-                SizedBox(width: 12),
-                Ink(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1)),
-                  ),
-                  child: InkWell(
-                    customBorder: CircleBorder(),
-                    onTap: onSwapTransferAccounts,
-                    child: Container(
-                      height: 48,
-                      width: 48,
-                      alignment: Alignment.center,
-                      child: Icon(Icons.swap_vert_rounded,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.onSurface),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          SizedBox(height: 10),
-          AppBottomSheetPicker<Account>(
-            value: _findAccount(transferToAccountId),
-            items: accounts,
-            title: 'Select To Account',
-            labelBuilder: (a) => a.name,
-            iconBuilder: (a) => Icons.account_balance_wallet_outlined,
-            onSelected: (a) => onTransferToAccountChanged(a?.id ?? 0),
-            allItemsLabel: 'To Account',
-            isExpanded: true,
-          ),
-        ] else ...[
-          Row(
-            children: [
-              Expanded(
-                child: AppBottomSheetPicker<Account>(
-                  key: const Key('add_account_picker'),
-                  value: _findAccount(accountId),
-                  items: accounts,
-                  title: 'Select Account',
-                  labelBuilder: (a) => a.name,
-                  iconBuilder: (a) => Icons.account_balance_wallet_outlined,
-                  onSelected: (a) => onAccountChanged(a?.id ?? 0),
-                  allItemsLabel: 'Account',
-                  isExpanded: true,
-                ),
-              ),
-              SizedBox(width: 10),
-              _addButton(context, onTap: onAddAccount == null ? null : () {
-                showDialog(
-                  context: context,
-                  builder: (_) => AccountDialog(
-                    callback: onAddAccount!,
-                  ),
-                );
-              }),
-            ],
-          ),
-        ],
-        SizedBox(height: 10),
-
-        // Name Input
+        const SizedBox(height: 10),
         TextField(
           key: const Key('add_description_field'),
           controller: nameController,
@@ -230,28 +103,112 @@ class TransactionDetailsForm extends StatelessWidget {
     );
   }
 
-  Widget _addButton(BuildContext context, {required VoidCallback? onTap}) {
-    return Ink(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        shape: BoxShape.circle,
-        border:
-            Border.all(color: Theme.of(context).dividerColor.withOpacity(0.1)),
-      ),
-      child: InkWell(
-        customBorder: CircleBorder(),
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          width: 48,
-          alignment: Alignment.center,
-          child: Icon(Icons.add,
-              size: 20,
-              color: onTap == null
-                  ? Theme.of(context).disabledColor
-                  : Theme.of(context).colorScheme.onSurface),
+  Widget _date(BuildContext context) {
+    return DateTimeField(
+      initialValue: date,
+      format: DateFormat('dd-MMM-yyyy'),
+      readOnly: true,
+      resetIcon: null,
+      decoration: _fieldDecoration(context,
+          label: dateLabel, icon: Icons.calendar_today_outlined),
+      onShowPicker: (context, currentValue) => showDatePicker(
+          context: context,
+          firstDate: DateTime(1900),
+          initialDate: currentValue ?? DateTime.now(),
+          lastDate: DateTime(2100)),
+      onChanged: (date) => onDateChanged(date ?? DateTime.now()),
+    );
+  }
+
+  Widget _category(BuildContext context) {
+    final onAdded = onAddCategory;
+    return Row(
+      children: [
+        Expanded(
+          child: AppBottomSheetPicker<Category>(
+            key: const Key('add_category_picker'),
+            value: _findCategory(categoryId),
+            items: filteredCategories,
+            title: 'Select Category',
+            labelBuilder: (c) => c.name,
+            iconBuilder: (c) => Icons.category_outlined,
+            onSelected: (c) => onCategoryChanged(c?.id ?? 0),
+            allItemsLabel: 'Category',
+            isExpanded: true,
+          ),
         ),
-      ),
+        const SizedBox(width: 10),
+        _RoundButton(
+          icon: Icons.add,
+          onTap: onAdded == null
+              ? null
+              : () => showDialog(
+                    context: context,
+                    builder: (_) => CategoryDialog(
+                      callback: onAdded,
+                      categoryType: transactionType == TransactionType.CREDIT
+                          ? 'INCOME'
+                          : 'EXPENSE',
+                    ),
+                  ),
+        ),
+      ],
+    );
+  }
+
+  Widget _account(BuildContext context) {
+    final onAdded = onAddAccount;
+    return Row(
+      children: [
+        Expanded(
+          child: _accountPicker('Account', accountId, onAccountChanged,
+              key: const Key('add_account_picker')),
+        ),
+        const SizedBox(width: 10),
+        _RoundButton(
+          icon: Icons.add,
+          onTap: onAdded == null
+              ? null
+              : () => showDialog(
+                    context: context,
+                    builder: (_) => AccountDialog(callback: onAdded),
+                  ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _transferAccounts() => [
+        Row(
+          children: [
+            Expanded(
+              child: _accountPicker('From Account', transferFromAccountId,
+                  onTransferFromAccountChanged),
+            ),
+            if (onSwapTransferAccounts != null) ...[
+              const SizedBox(width: 12),
+              _RoundButton(
+                  icon: Icons.swap_vert_rounded, onTap: onSwapTransferAccounts),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        _accountPicker(
+            'To Account', transferToAccountId, onTransferToAccountChanged),
+      ];
+
+  Widget _accountPicker(String label, int id, Function(int) onChanged,
+      {Key? key}) {
+    return AppBottomSheetPicker<Account>(
+      key: key,
+      value: _findAccount(id),
+      items: accounts,
+      title: 'Select $label',
+      labelBuilder: (a) => a.name,
+      iconBuilder: (a) => Icons.account_balance_wallet_outlined,
+      onSelected: (a) => onChanged(a?.id ?? 0),
+      allItemsLabel: label,
+      isExpanded: true,
     );
   }
 
@@ -271,5 +228,38 @@ class TransactionDetailsForm extends StatelessWidget {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// A button next to a field. Greyed out without [onTap].
+class _RoundButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  const _RoundButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Ink(
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        shape: BoxShape.circle,
+        border: Border.all(color: theme.dividerColor.withOpacity(0.1)),
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          width: 48,
+          child: Icon(icon,
+              size: 20,
+              color: onTap == null
+                  ? theme.disabledColor
+                  : theme.colorScheme.onSurface),
+        ),
+      ),
+    );
   }
 }

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'package:tracko/di/di.dart';
 import 'package:tracko/models/account.dart';
 import 'package:tracko/models/category.dart';
 import 'package:tracko/models/search_filters.dart';
+import 'package:tracko/pages/search_page/components/account_multi_select_dialog.dart';
+import 'package:tracko/pages/search_page/components/filter_fields.dart';
 import 'package:tracko/repositories/account_repository.dart';
 import 'package:tracko/repositories/category_repository.dart';
 
@@ -143,43 +144,17 @@ class _FilterPanelState extends State<FilterPanel> {
   // Filter Update Methods
   // ============================================================
 
-  void _updateStartDate(DateTime? date) {
-    widget.onFiltersChanged(
-      widget.filters.copyWith(
-        startDate: date,
-        clearStartDate: date == null,
-      ),
-    );
-  }
+  void _updateStartDate(DateTime? date) => widget.onFiltersChanged(
+      widget.filters.copyWith(startDate: date, clearStartDate: date == null));
 
-  void _updateEndDate(DateTime? date) {
-    widget.onFiltersChanged(
-      widget.filters.copyWith(
-        endDate: date,
-        clearEndDate: date == null,
-      ),
-    );
-  }
+  void _updateEndDate(DateTime? date) => widget.onFiltersChanged(
+      widget.filters.copyWith(endDate: date, clearEndDate: date == null));
 
-  void _updateMinAmount(String value) {
-    final amount = double.tryParse(value);
-    widget.onFiltersChanged(
-      widget.filters.copyWith(
-        minAmount: amount,
-        clearMinAmount: amount == null,
-      ),
-    );
-  }
+  void _updateMinAmount(double? amount) => widget.onFiltersChanged(widget.filters
+      .copyWith(minAmount: amount, clearMinAmount: amount == null));
 
-  void _updateMaxAmount(String value) {
-    final amount = double.tryParse(value);
-    widget.onFiltersChanged(
-      widget.filters.copyWith(
-        maxAmount: amount,
-        clearMaxAmount: amount == null,
-      ),
-    );
-  }
+  void _updateMaxAmount(double? amount) => widget.onFiltersChanged(widget.filters
+      .copyWith(maxAmount: amount, clearMaxAmount: amount == null));
 
   void _updateAccountIds(List<int> accountIds) {
     widget.onFiltersChanged(
@@ -200,43 +175,13 @@ class _FilterPanelState extends State<FilterPanel> {
   }
 
   // ============================================================
-  // Date Picker Helpers
-  // ============================================================
-
-  Future<void> _selectStartDate(BuildContext context) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: widget.filters.startDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-
-    if (picked != null) {
-      _updateStartDate(picked);
-    }
-  }
-
-  Future<void> _selectEndDate(BuildContext context) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: widget.filters.endDate ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-
-    if (picked != null) {
-      _updateEndDate(picked);
-    }
-  }
-
-  // ============================================================
   // Account Multi-Select Dialog
   // ============================================================
 
   Future<void> _showAccountSelector(BuildContext context) async {
     await showDialog(
       context: context,
-      builder: (context) => _AccountMultiSelectDialog(
+      builder: (context) => AccountMultiSelectDialog(
         accounts: _accounts,
         selectedIds: _selectedAccountIds,
         onSelectionChanged: (ids) {
@@ -338,11 +283,11 @@ class _FilterPanelState extends State<FilterPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Date Range Row
-          _buildDateRangeRow(context),
+          _buildDateRangeRow(),
           const SizedBox(height: 16),
 
           // Amount Range Row
-          _buildAmountRangeRow(context),
+          _buildAmountRangeRow(),
           const SizedBox(height: 16),
 
           // Account Selector
@@ -361,83 +306,33 @@ class _FilterPanelState extends State<FilterPanel> {
     );
   }
 
-  /// Builds the date range filter row.
-  Widget _buildDateRangeRow(BuildContext context) {
+  Widget _buildDateRangeRow() {
     return Row(
       children: [
         Expanded(
-          child: _buildDatePickerField(
-            context,
+          child: FilterDateField(
             label: 'Start Date',
             date: widget.filters.startDate,
-            onTap: () => _selectStartDate(context),
-            onClear: () => _updateStartDate(null),
+            onChanged: _updateStartDate,
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _buildDatePickerField(
-            context,
+          child: FilterDateField(
             label: 'End Date',
             date: widget.filters.endDate,
-            onTap: () => _selectEndDate(context),
-            onClear: () => _updateEndDate(null),
+            onChanged: _updateEndDate,
           ),
         ),
       ],
     );
   }
 
-  /// Builds a single date picker field.
-  Widget _buildDatePickerField(
-    BuildContext context, {
-    required String label,
-    required DateTime? date,
-    required VoidCallback onTap,
-    required VoidCallback onClear,
-  }) {
-    final hasValue = date != null;
-    final displayText = hasValue
-        ? '${date.day}/${date.month}/${date.year}'
-        : 'Select';
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          contentPadding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
-          suffixIcon: hasValue
-              ? InkWell(
-                  onTap: onClear,
-                  child: const Icon(Icons.clear, size: 18),
-                )
-              : const Icon(Icons.calendar_today, size: 18),
-        ),
-        child: Text(
-          displayText,
-          style: TextStyle(
-            fontSize: 14,
-            color: hasValue
-                ? Theme.of(context).textTheme.bodyLarge?.color
-                : Theme.of(context).hintColor,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Builds the amount range filter row.
-  Widget _buildAmountRangeRow(BuildContext context) {
+  Widget _buildAmountRangeRow() {
     return Row(
       children: [
         Expanded(
-          child: _buildAmountField(
-            context,
+          child: FilterAmountField(
             label: 'Min Amount',
             controller: _minAmountController,
             onChanged: _updateMinAmount,
@@ -445,8 +340,7 @@ class _FilterPanelState extends State<FilterPanel> {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _buildAmountField(
-            context,
+          child: FilterAmountField(
             label: 'Max Amount',
             controller: _maxAmountController,
             onChanged: _updateMaxAmount,
@@ -456,105 +350,42 @@ class _FilterPanelState extends State<FilterPanel> {
     );
   }
 
-  /// Builds a single amount input field.
-  Widget _buildAmountField(
-    BuildContext context, {
-    required String label,
-    required TextEditingController controller,
-    required ValueChanged<String> onChanged,
-  }) {
-    return TextField(
-      controller: controller,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-      ),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-      ],
-      onChanged: (value) {
-        // Debounce amount changes
-        Future.delayed(const Duration(milliseconds: 300), () {
-          if (controller.text == value) {
-            onChanged(value);
-          }
-        });
-      },
-    );
-  }
-
-  /// Builds the account multi-select filter.
   Widget _buildAccountSelector(BuildContext context) {
-    return InkWell(
-      onTap: _isLoadingAccounts ? null : () => _showAccountSelector(context),
-      borderRadius: BorderRadius.circular(8),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'Accounts',
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-          suffixIcon: _isLoadingAccounts
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.arrow_drop_down),
-        ),
-        child: Text(
-          _getAccountSelectionText(),
-          style: TextStyle(
-            fontSize: 14,
-            color: _selectedAccountIds.isNotEmpty
-                ? Theme.of(context).textTheme.bodyLarge?.color
-                : Theme.of(context).hintColor,
-          ),
-        ),
+    return FilterPickerField(
+      decoration: filterDecoration(
+        'Accounts',
+        suffixIcon: _isLoadingAccounts
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.arrow_drop_down),
       ),
+      value: _accountSelectionText,
+      hint: 'All accounts',
+      onTap: _isLoadingAccounts ? null : () => _showAccountSelector(context),
     );
   }
 
-  /// Gets the display text for account selection.
-  String _getAccountSelectionText() {
-    if (_selectedAccountIds.isEmpty) {
-      return 'All accounts';
+  /// Says which accounts are selected. Null if none are.
+  String? get _accountSelectionText {
+    if (_selectedAccountIds.isEmpty) return null;
+    if (_selectedAccountIds.length > 1) {
+      return '${_selectedAccountIds.length} accounts selected';
     }
-    if (_selectedAccountIds.length == 1) {
-      final account = _accounts.firstWhere(
-        (a) => a.id == _selectedAccountIds.first,
-        orElse: () => Account(),
-      );
-      return account.name.isNotEmpty ? account.name : '1 account selected';
-    }
-    return '${_selectedAccountIds.length} accounts selected';
+    final account = _accounts.firstWhere(
+      (a) => a.id == _selectedAccountIds.first,
+      orElse: () => Account(),
+    );
+    return account.name.isNotEmpty ? account.name : '1 account selected';
   }
 
   /// Builds the category single-select dropdown.
   Widget _buildCategorySelector(BuildContext context) {
     return DropdownButtonFormField<int?>(
       value: widget.filters.categoryId,
-      decoration: InputDecoration(
-        labelText: 'Category',
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-      ),
+      decoration: filterDecoration('Category'),
       hint: const Text('All categories'),
       items: [
         const DropdownMenuItem<int?>(
@@ -586,79 +417,6 @@ class _FilterPanelState extends State<FilterPanel> {
           padding: const EdgeInsets.symmetric(vertical: 12),
         ),
       ),
-    );
-  }
-}
-
-/// A dialog for multi-selecting accounts.
-class _AccountMultiSelectDialog extends StatefulWidget {
-  final List<Account> accounts;
-  final List<int> selectedIds;
-  final ValueChanged<List<int>> onSelectionChanged;
-
-  const _AccountMultiSelectDialog({
-    required this.accounts,
-    required this.selectedIds,
-    required this.onSelectionChanged,
-  });
-
-  @override
-  State<_AccountMultiSelectDialog> createState() =>
-      _AccountMultiSelectDialogState();
-}
-
-class _AccountMultiSelectDialogState extends State<_AccountMultiSelectDialog> {
-  late List<int> _tempSelectedIds;
-
-  @override
-  void initState() {
-    super.initState();
-    _tempSelectedIds = List.from(widget.selectedIds);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Select Accounts'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: widget.accounts.length,
-          itemBuilder: (context, index) {
-            final account = widget.accounts[index];
-            final isSelected = _tempSelectedIds.contains(account.id);
-
-            return CheckboxListTile(
-              title: Text(account.name),
-              subtitle: Text(account.currency),
-              value: isSelected,
-              onChanged: (checked) {
-                setState(() {
-                  if (checked == true) {
-                    _tempSelectedIds.add(account.id!);
-                  } else {
-                    _tempSelectedIds.remove(account.id);
-                  }
-                });
-              },
-            );
-          },
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () {
-            widget.onSelectionChanged(_tempSelectedIds);
-            Navigator.of(context).pop();
-          },
-          child: const Text('Apply'),
-        ),
-      ],
     );
   }
 }

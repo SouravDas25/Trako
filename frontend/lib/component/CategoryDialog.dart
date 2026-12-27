@@ -1,14 +1,12 @@
 import 'package:tracko/models/category.dart';
-import 'package:tracko/models/user.dart';
 import 'package:tracko/repositories/category_repository.dart';
-import 'package:tracko/services/SessionService.dart';
 import 'package:flutter/material.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/component/app_dropdown.dart';
 
 // ignore: must_be_immutable
 class CategoryDialog extends StatelessWidget {
-  TextEditingController _controller = TextEditingController();
+  final TextEditingController _controller = TextEditingController();
   String name = '';
   Function callback;
   bool isEdit = false;
@@ -17,21 +15,22 @@ class CategoryDialog extends StatelessWidget {
   String _selectedCategoryType = 'EXPENSE';
 
   CategoryDialog({required this.callback, this.category, this.categoryType}) {
-    if (this.category != null) {
-      _controller.text = this.category?.name ?? '';
+    if (category != null) {
+      _controller.text = category?.name ?? '';
       isEdit = true;
-    } else
-      this.category = new Category();
+    } else {
+      category = Category();
+    }
 
     _selectedCategoryType =
-        (this.categoryType != null && this.categoryType!.trim().isNotEmpty)
-            ? this.categoryType!.trim().toUpperCase()
-            : ((this.category?.categoryType ?? 'EXPENSE').trim().toUpperCase());
+        (categoryType != null && categoryType!.trim().isNotEmpty)
+            ? categoryType!.trim().toUpperCase()
+            : ((category?.categoryType ?? 'EXPENSE').trim().toUpperCase());
   }
 
   upsertCategory() async {
-    this.name = _controller.text;
-    if (name.trim().length <= 0) {
+    name = _controller.text;
+    if (name.trim().isEmpty) {
       return;
     }
     Category category = this.category ?? Category();
@@ -47,14 +46,13 @@ class CategoryDialog extends StatelessWidget {
       await repo.update(category.id!, category.name,
           categoryType: category.categoryType);
     }
-    print(category);
     callback();
   }
 
   @override
   Widget build(BuildContext context) {
-    return new AlertDialog(
-      title: new Text(isEdit ? "Update Category" : "Add Category"),
+    return AlertDialog(
+      title: Text(isEdit ? "Update Category" : "Add Category"),
       content: StatefulBuilder(
         builder: (context, setState) {
           return Column(
@@ -62,7 +60,7 @@ class CategoryDialog extends StatelessWidget {
             children: [
               TextField(
                 controller: _controller,
-                decoration: new InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Name',
                 ),
               ),
@@ -94,7 +92,7 @@ class CategoryDialog extends StatelessWidget {
         ),
         ElevatedButton(
           onPressed: () {
-            this.upsertCategory();
+            upsertCategory();
             Navigator.pop(context);
           },
           // textColor: Colors.white, // Use style instead

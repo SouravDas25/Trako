@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/component/TransactionTile.dart';
+import 'package:tracko/component/empty_view.dart';
 import 'package:tracko/models/transaction.dart';
 
 class TransactionListWidget extends StatelessWidget {
@@ -26,31 +27,10 @@ class TransactionListWidget extends StatelessWidget {
     if (transactions.isEmpty && !hasMore) {
       final emptyState = Padding(
         padding: const EdgeInsets.only(top: 48.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+        child: EmptyView(
+          icon: Icons.receipt_long_rounded,
+          title: "No transactions yet",
           children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Theme.of(context).disabledColor.withOpacity(0.05),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.receipt_long_rounded,
-                size: 48,
-                color: Theme.of(context).disabledColor.withOpacity(0.5),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              "No transactions yet",
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).hintColor,
-              ),
-            ),
             const SizedBox(height: 8),
             Text(
               "Tap + to add a new one",

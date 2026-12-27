@@ -40,23 +40,6 @@ class StatsFilterSection extends StatelessWidget {
     }
   }
 
-  IconData _rangeIcon(StatsRange r) {
-    switch (r) {
-      case StatsRange.weekly:
-        return Icons.view_week_outlined;
-      case StatsRange.monthly:
-        return Icons.calendar_month_outlined;
-      case StatsRange.yearly:
-        return Icons.date_range_outlined;
-      case StatsRange.fiveYearly:
-        return Icons.date_range_outlined;
-      case StatsRange.tenYearly:
-        return Icons.date_range_outlined;
-      case StatsRange.custom:
-        return Icons.tune_outlined;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Padding(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_masked_text2/flutter_masked_text2.dart';
 import 'package:tracko/Utils/enums.dart';
+import 'package:tracko/component/app_card.dart';
 import 'package:tracko/component/app_dropdown.dart';
 
 class AmountInputSection extends StatelessWidget {
@@ -34,14 +35,7 @@ class AmountInputSection extends StatelessWidget {
       brightness: Theme.of(context).brightness,
     );
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Theme.of(context).dividerColor.withOpacity(0.1),
-        ),
-      ),
+    return AppCard(
       padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
       child: Column(
         children: [

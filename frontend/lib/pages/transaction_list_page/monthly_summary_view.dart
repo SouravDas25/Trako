@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tracko/component/load_error_view.dart';
-import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/AppLog.dart';
-import 'package:tracko/component/amount_text.dart';
 import 'package:tracko/component/interfaces.dart';
 import 'package:tracko/controllers/TransactionController.dart';
 import 'package:tracko/models/transaction_period_summary.dart';
+import 'package:tracko/pages/transaction_list_page/period_summary_table.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 import 'package:intl/intl.dart';
 
@@ -36,7 +35,7 @@ class MonthlySummaryView extends StatefulWidget {
 }
 
 class _MonthlySummaryViewState extends RefreshableState<MonthlySummaryView> {
-  RefreshController _refreshController = RefreshController();
+  final RefreshController _refreshController = RefreshController();
   List<TransactionPeriodSummary> _summaries = [];
   bool _isLoading = false;
   late int _selectedYear;
@@ -112,12 +111,6 @@ class _MonthlySummaryViewState extends RefreshableState<MonthlySummaryView> {
 
   @override
   Widget completeWidget(BuildContext context) {
-    final hintStyle = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: Theme.of(context).hintColor,
-    );
-
     return GestureDetector(
       onHorizontalDragEnd: (details) {
         final v = details.primaryVelocity;
@@ -140,35 +133,8 @@ class _MonthlySummaryViewState extends RefreshableState<MonthlySummaryView> {
                 onNext: _nextYear,
               ),
             ),
-            SliverToBoxAdapter(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                color: Theme.of(context).cardColor,
-                child: Row(
-                  children: [
-                    Expanded(flex: 3, child: Text("Month", style: hintStyle)),
-                    Expanded(
-                        flex: 3,
-                        child: Text("Income",
-                            style: hintStyle, textAlign: TextAlign.right)),
-                    Expanded(
-                        flex: 3,
-                        child: Text("Expense",
-                            style: hintStyle, textAlign: TextAlign.right)),
-                    Expanded(
-                        flex: 3,
-                        child: Text("Net",
-                            style: hintStyle, textAlign: TextAlign.right)),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Divider(
-                  height: 0.5,
-                  thickness: 0.5,
-                  color: Theme.of(context).dividerColor.withOpacity(0.2)),
+            const SliverToBoxAdapter(
+              child: PeriodSummaryHeader(period: "Month"),
             ),
             SliverList(
               delegate: SliverChildBuilderDelegate(
@@ -183,73 +149,11 @@ class _MonthlySummaryViewState extends RefreshableState<MonthlySummaryView> {
   }
 
   Widget _buildMonthRow(TransactionPeriodSummary summary, int index) {
-    final monthName =
-        DateFormat('MMM').format(DateTime(summary.year, summary.month!));
-
-    return Material(
-      color: index.isEven
-          ? Colors.transparent
-          : Theme.of(context).cardColor.withOpacity(0.4),
-      child: InkWell(
-        onTap: () => widget.onMonthSelected(summary.year, summary.month!),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Theme.of(context).dividerColor.withOpacity(0.06),
-                width: 0.5,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(monthName,
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600)),
-                    SizedBox(height: 1),
-                    Text("${summary.count} txns",
-                        style: TextStyle(
-                            fontSize: 12, color: Theme.of(context).hintColor)),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.income,
-                  color: Colors.green,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.expense,
-                  color: Colors.red,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: AmountText(
-                  amount: summary.netTotal,
-                  color: summary.netTotal >= 0 ? Colors.green : Colors.red,
-                  fontSize: 13,
-                  textAlign: TextAlign.right,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return PeriodSummaryRow(
+      title: DateFormat('MMM').format(DateTime(summary.year, summary.month!)),
+      summary: summary,
+      index: index,
+      onTap: () => widget.onMonthSelected(summary.year, summary.month!),
     );
   }
 

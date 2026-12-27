@@ -43,29 +43,6 @@ class WidgetUtil {
     );
   }
 
-  static CircleAvatar getCircleAvatar(
-      var data, String name, IMG_TYPE imageType) {
-    if (data != null && data.length > 0) {
-      ImageProvider image;
-      switch (imageType) {
-        case IMG_TYPE.MEMORY:
-          image = MemoryImage(data);
-          break;
-        case IMG_TYPE.NETWORK:
-          image = NetworkImage(data);
-          break;
-        case IMG_TYPE.LOCAL:
-          image = AssetImage(data);
-          break;
-      }
-      return CircleAvatar(backgroundImage: image);
-    }
-    return CircleAvatar(
-      child: Text(CommonUtil.getInitials(name),
-          style: TextStyle(color: Colors.white)),
-    );
-  }
-
   static Widget spinLoader() {
     return SpinKitWave(
       itemBuilder: (_, int index) {
@@ -82,13 +59,6 @@ class WidgetUtil {
 
   static TextStyle defaultTextStyle() {
     return TextStyle(fontSize: 20.0);
-  }
-
-  static CircleAvatar textAvatar(String name, {Color? backgroundColor}) {
-    String initials = CommonUtil.getInitials(name);
-    return CircleAvatar(
-        backgroundColor: backgroundColor,
-        child: Text(initials, style: TextStyle(color: Colors.white)));
   }
 
   static toast(String message) {
@@ -108,5 +78,3 @@ class WidgetUtil {
     globalHomeTabState = homeTab;
   }
 }
-
-enum IMG_TYPE { MEMORY, NETWORK, LOCAL }

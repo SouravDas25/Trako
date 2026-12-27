@@ -23,11 +23,13 @@ class SettingUtil {
   }
 
   static setSelectedMonth(DateTime month) {
-    if (month == null) return;
     _selectedMonth = month;
     if (WidgetUtil.globalHomeTabState != null &&
-        WidgetUtil.globalHomeTabState?.mounted == true)
+        WidgetUtil.globalHomeTabState?.mounted == true) {
+      // Home has no other way yet to learn that the month has changed.
+      // ignore: invalid_use_of_protected_member
       WidgetUtil.globalHomeTabState?.setState(() {});
+    }
   }
 
   static Future<bool> isAutoBackUpEnabled() async {

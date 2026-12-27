@@ -4,6 +4,7 @@ import 'package:tracko/services/auth_service.dart';
 import 'package:dio/dio.dart';
 import 'package:tracko/config/api_config.dart';
 import 'package:tracko/pages/backend_setup_page/backend_setup_page.dart';
+import 'package:tracko/pages/login_page/components/login_fields.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/di/di.dart';
 import 'package:tracko/services/SessionService.dart';
@@ -227,164 +228,37 @@ class _LoginPage extends State<LoginForm> {
   Widget _browserButton(ExternalAuthServer server) {
     // On web the user may have closed the login page without the app noticing,
     // so the button stays usable and opens it again.
-    final reopen = kIsWeb && _waitingForBrowser;
-    final enabled = !_submitting &&
-        !_checkingExistingSession &&
-        (!_waitingForBrowser || reopen);
-    // Looks like the Login button when it is the only way to log in.
-    final primary = !_options.localLoginEnabled;
-    final color = Theme.of(context).colorScheme.primary;
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        key: const Key('login_external'),
-        style: OutlinedButton.styleFrom(
-          foregroundColor:
-              primary ? Theme.of(context).colorScheme.onPrimary : color,
-          backgroundColor: primary ? color : null,
-          side: BorderSide(color: color),
-          textStyle: const TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 16.0),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        onPressed: enabled ? () => _signInWithBrowser(server) : null,
-        icon: const Icon(Icons.login),
-        label: const Text('Sign in with SSO'),
-      ),
+    final canUse = kIsWeb || !_waitingForBrowser;
+    final isBusy = _submitting || _checkingExistingSession;
+    return BrowserLoginButton(
+      isPrimary: !_options.localLoginEnabled,
+      onPressed: canUse && !isBusy ? () => _signInWithBrowser(server) : null,
     );
   }
 
-  Widget _loggingIn() {
-    return const Padding(
-      padding: EdgeInsets.only(top: 20),
-      child: Column(
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 24),
-          Text(
-            'Logging you in…',
-            key: Key('login_finishing'),
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-          ),
-        ],
-      ),
+  Future<void> _changeBackend() async {
+    await ApiConfig.reset();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const BackendSetupPage()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_finishingLogin) return _loggingIn();
+    if (_finishingLogin) return const FinishingLogin();
     final external = _options.external;
     return Form(
       key: _formKey,
       child: Column(
-        children: <Widget>[
+        children: [
           const SizedBox(height: 20),
           if (_checkingExistingSession)
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: LinearProgressIndicator(minHeight: 2),
             ),
-          if (_options.localLoginEnabled) ...[
-            TextFormField(
-              key: const Key('login_email'),
-              controller: _usernameController,
-              decoration: InputDecoration(
-                labelText: 'Email',
-                prefixIcon: const Icon(Icons.email_outlined),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade400),
-                ),
-              ),
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.username, AutofillHints.email],
-              autocorrect: false,
-              enableSuggestions: false,
-              validator: (value) {
-                if (value?.isEmpty ?? true) {
-                  return 'Email is required';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 20),
-            TextFormField(
-              key: const Key('login_password'),
-              controller: _passwordController,
-              decoration: InputDecoration(
-                labelText: 'Password',
-                prefixIcon: const Icon(Icons.lock_outline),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade400),
-                ),
-                suffixIcon: IconButton(
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                  icon: Icon(_obscurePassword
-                      ? Icons.visibility
-                      : Icons.visibility_off),
-                ),
-              ),
-              obscureText: _obscurePassword,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              autocorrect: false,
-              enableSuggestions: false,
-              onFieldSubmitted: (_) => _submit(),
-              validator: (value) {
-                if (value?.isEmpty ?? true) {
-                  return 'Password is required';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 30),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                key: const Key('login_submit'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16.0),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 2,
-                ),
-                onPressed: _submitting ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Text(
-                        'Login',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-              ),
-            ),
-          ],
+          if (_options.localLoginEnabled) ..._passwordLogin(),
           if (external != null) ...[
             const SizedBox(height: 16),
             _browserButton(external),
@@ -394,25 +268,43 @@ class _LoginPage extends State<LoginForm> {
           const SizedBox(height: 16),
           if (!ApiConfig.isProduction)
             TextButton.icon(
-              onPressed: _submitting || _waitingForBrowser
-                  ? null
-                  : () async {
-                      await ApiConfig.reset();
-                      if (context.mounted) {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                              builder: (context) => const BackendSetupPage()),
-                        );
-                      }
-                    },
+              onPressed:
+                  _submitting || _waitingForBrowser ? null : _changeBackend,
               icon: const Icon(Icons.settings_ethernet),
               label: const Text('Change Backend URL'),
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.grey,
-              ),
+              style: TextButton.styleFrom(foregroundColor: Colors.grey),
             ),
         ],
       ),
     );
   }
+
+  List<Widget> _passwordLogin() => [
+        LoginField(
+          key: const Key('login_email'),
+          controller: _usernameController,
+          label: 'Email',
+          icon: Icons.email_outlined,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.username, AutofillHints.email],
+        ),
+        const SizedBox(height: 20),
+        LoginField(
+          key: const Key('login_password'),
+          controller: _passwordController,
+          label: 'Password',
+          icon: Icons.lock_outline,
+          isObscured: _obscurePassword,
+          autofillHints: const [AutofillHints.password],
+          suffixIcon: IconButton(
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+                _obscurePassword ? Icons.visibility : Icons.visibility_off),
+          ),
+          onSubmit: _submit,
+        ),
+        const SizedBox(height: 30),
+        LoginButton(isBusy: _submitting, onPressed: _submit),
+      ];
 }
