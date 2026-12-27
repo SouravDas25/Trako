@@ -37,6 +37,9 @@ sudo mv trako /usr/local/bin/
 trako --help
 ```
 
+The files for macOS are added to a release some minutes after the others. If yours is
+missing, take it from an [older release](https://github.com/SouravDas25/Trako/releases).
+
 Once installed, the binary can update itself — see [Updating](#updating).
 
 ### Install from Source (requires Python 3.10+)
