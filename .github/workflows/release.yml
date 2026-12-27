@@ -5,8 +5,9 @@ name: Build & Release Trako
 # without the wait, start this workflow by hand.
 #
 # The hour is the wait timer of the "release-wait" environment, in the settings of
-# the repository. A release makes a version tag on its commit, once all its files
-# are uploaded, so a commit with such a tag is already released.
+# the repository. A release makes a version tag on its commit, once its files for
+# Android, Linux and Windows are uploaded, so a commit with such a tag is already
+# released. The files for macOS follow later, see build-macos.
 on:
   push:
     branches:
@@ -130,50 +131,6 @@ jobs:
           name: trako-linux
           path: dist/trako
 
-  # ── macOS builds ─────────────────────────────────────────────────────
-  # Intel (x86_64): macos-15-intel for older Mac support
-  # Apple Silicon (arm64): macos-15 for M1/M2/M3+ Macs
-  build-macos:
-    needs: [gate, backend-test, cli-test]
-    strategy:
-      matrix:
-        include:
-          - runner: macos-15-intel
-            artifact: trako-macos-x86_64
-          - runner: macos-15
-            artifact: trako-macos-arm64
-
-    runs-on: ${{ matrix.runner }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Write build version
-        run: |
-          echo "BUILD_VERSION = '${{ needs.gate.outputs.tag }}'" > cli/core/_build_version.py
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
-          pip install ./sdk
-          pip install ./cli
-
-      - name: Build binary
-        run: python -m PyInstaller trako.spec
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: dist/trako
-
   # ── Windows build ────────────────────────────────────────────────────
   # Python 3.10 supports Windows 8.1+
   # (Python 3.12+ dropped Windows 7/8 support)
@@ -260,7 +217,7 @@ jobs:
 
   # ── Release ──────────────────────────────────────────────────────────
   release:
-    needs: [gate, build-linux, build-macos, build-windows, build-android]
+    needs: [gate, build-linux, build-windows, build-android]
     runs-on: ubuntu-latest
 
     steps:
@@ -278,11 +235,9 @@ jobs:
       - name: Prepare release files
         run: |
           mv artifacts/trako-linux/trako trako-linux-x86_64
-          mv artifacts/trako-macos-x86_64/trako trako-macos-x86_64
-          mv artifacts/trako-macos-arm64/trako trako-macos-arm64
           mv artifacts/trako-windows/trako.exe trako-windows-x86_64.exe
           mv artifacts/trako-android/trako-android.apk trako-android.apk
-          chmod +x trako-linux-x86_64 trako-macos-x86_64 trako-macos-arm64
+          chmod +x trako-linux-x86_64
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -294,6 +249,56 @@ jobs:
           files: |
             trako-android.apk
             trako-linux-x86_64
-            trako-macos-x86_64
-            trako-macos-arm64
             trako-windows-x86_64.exe
+
+  # ── macOS builds ─────────────────────────────────────────────────────
+  # Intel (x86_64): macos-15-intel for older Mac support
+  # Apple Silicon (arm64): macos-15 for M1/M2/M3+ Macs
+  #
+  # PyInstaller can only build for macOS on a Mac, and GitHub drops the job when it
+  # has none free for 15 minutes. So these run after the release, and each adds its
+  # own file to it. To add a missing file later, run the failed job again.
+  build-macos:
+    needs: [gate, release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            artifact: trako-macos-x86_64
+          - runner: macos-15
+            artifact: trako-macos-arm64
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write build version
+        run: |
+          echo "BUILD_VERSION = '${{ needs.gate.outputs.tag }}'" > cli/core/_build_version.py
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          pip install ./sdk
+          pip install ./cli
+
+      - name: Build binary
+        run: python -m PyInstaller trako.spec
+
+      - name: Add the file to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          FILE: ${{ matrix.artifact }}
+        run: |
+          mv dist/trako "$FILE"
+          gh release upload "$TAG" "$FILE" --clobber
