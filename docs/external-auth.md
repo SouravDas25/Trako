@@ -51,7 +51,7 @@ Create the client with `POST /api/clients/create`. The admin UI has no field for
   Without `email`, first logins are refused.
 - `allowedResources`: exactly the `AUTH_EXTERNAL_AUDIENCE` value, for example `https://trako.example.com/api`.
 - Redirect URIs: the ones listed in `frontend/README.md` for the platforms you use. They must match exactly,
-  including the port. The allowed CORS origins are derived from them.
+  including the port. The allowed CORS origins are derived from them. The CLI uses the one for Windows and Linux.
 
 `allowedScopes` and `allowedResources` cannot be changed afterwards, so check them before you create the client.
 
@@ -114,7 +114,7 @@ There is no endpoint for removing a link. Delete the row from `user_identities` 
 ## Turn password login off
 
 Set `LOCAL_LOGIN_ENABLED=false` and restart, once every user is linked and has logged in through the auth server.
-The Trako CLI only supports password login, so it stops working.
+The Trako CLI then needs `trako auth login --sso`, which also works without a browser (see `cli/README.md`).
 
 ## When the auth server is down
 

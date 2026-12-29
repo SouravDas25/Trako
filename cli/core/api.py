@@ -12,36 +12,51 @@ except ImportError:
     if os.path.isdir(_SDK_PATH) and _SDK_PATH not in sys.path:
         sys.path.insert(0, _SDK_PATH)
 
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+from urllib3.exceptions import MaxRetryError, SSLError
 
 import tracko_sdk
 from tracko_sdk.rest import ApiException
 
-from .config import load_config, save_config, get_active_profile_config, get_active_profile_name
+from . import sso
+from .config import DEFAULT_BASE_URL, get_active_profile_config, get_active_profile_name, update_profile
 from .output import print_error
+from .tls import certificate_problem, https_pool
 
 
 def get_config_for_api(require_token: bool = True) -> tuple[str, str | None]:
-    """Read base_url and token from the active profile. Exits if token is missing and required."""
+    """Read base_url and token from the active profile. Exits if token is missing and required.
+
+    Renews the token of an SSO login when it is about to expire.
+    """
     config = get_active_profile_config()
-    base_url = config.get("base_url", "https://trako.silent-samurai.org")
+    base_url = config.get("base_url", DEFAULT_BASE_URL)
     token = config.get("token")
+    if require_token and config.get("sso"):
+        try:
+            token = sso.access_token(get_active_profile_name())
+        except sso.SsoError as e:
+            print_error(str(e))
+            sys.exit(1)
     if require_token and not token:
-        print_error("Not authenticated. Please run 'tracko login' first.")
+        print_error("Not logged in. Run 'trako auth login', or 'trako auth login --sso', first.")
         sys.exit(1)
     return base_url, token
 
 
 @contextmanager
 def get_api_client(base_url: str, token: str | None = None):
-    """Context manager that yields a configured SDK ApiClient."""
+    """Context manager that yields a configured SDK ApiClient. Exits if the server's certificate is not trusted."""
     config = tracko_sdk.Configuration(host=base_url.rstrip("/"))
     config.access_token = token
-    if base_url.startswith("https"):
-        config.verify_ssl = False
     with tracko_sdk.ApiClient(config) as client:
-        yield client
+        client.rest_client.pool_manager = https_pool()
+        try:
+            yield client
+        except MaxRetryError as e:
+            if not isinstance(e.reason, SSLError):
+                raise
+            print_error(certificate_problem(base_url, e.reason))
+            sys.exit(1)
 
 
 def unwrap_envelope(response):
@@ -55,16 +70,20 @@ def handle_api_error(e: ApiException, auth_call: bool = False) -> None:
     """Print an appropriate error message for an ApiException and exit."""
     if e.status == 401 and not auth_call:
         print_error("Unauthorized: Your token has expired or is invalid.")
-        profile_name = get_active_profile_name()
-        cfg = load_config()
-        if "profiles" in cfg and profile_name in cfg["profiles"]:
-            cfg["profiles"][profile_name].pop("token", None)
-            save_config(cfg)
-        print_error("Token cleared. Please run 'tracko login' again.")
+        update_profile(get_active_profile_name(), {"token": None})
+        if get_active_profile_config().get("sso"):
+            # The next command gets a new token.
+            print_error("Try again. If that does not help, run 'trako auth login --sso'.")
+        else:
+            print_error("Token cleared. Run 'trako auth login' again.")
         sys.exit(1)
 
     if e.status == 401 and auth_call:
         print_error("Invalid credentials.")
+        sys.exit(1)
+
+    if e.status == 404 and auth_call:
+        print_error("This server has no password login. Run 'trako auth login --sso' instead.")
         sys.exit(1)
 
     if e.status == 400:

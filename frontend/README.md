@@ -22,7 +22,7 @@ auth server compares redirect URIs exactly, so register each one that is used:
 | Platform | Redirect URI |
 |---|---|
 | Android, iOS, macOS | `com.diwas.expensemanager:/oauth2redirect` |
-| Windows, Linux | `http://127.0.0.1:43823/oauth2redirect` |
+| Windows, Linux, and the CLI | `http://127.0.0.1:43823/oauth2redirect` |
 | Web | `https://<host of the app>/auth.html` |
 | Web, development | `http://localhost:5005/auth.html` |
 

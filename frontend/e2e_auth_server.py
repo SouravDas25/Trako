@@ -8,11 +8,13 @@ Whatever a correct client would not send is kept in `violations`, which
 run_e2e_test.py expects to be empty at the end.
 
 The tests steer it through /control (see integration_test/external_login_scenarios.dart).
+The CLI tests use it too (see cli/tests/test_sso_login.py).
 """
 import base64
 import hashlib
 import json
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -59,10 +61,17 @@ class AuthServer:
         self.token_failure = None  # {"status": ..., "error": ...}
         self.refresh_delay = 0
         self.login_delay = 0
+        self.access_token_seconds = ACCESS_TOKEN_SECONDS
 
     def start(self):
         handler = type("Handler", (_Handler,), {"auth": self})
         httpd = ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        # Windows tries IPv6 first for "localhost", and waits two seconds when nothing answers there.
+        try:
+            httpd = _IPv6Server(("::1", PORT), handler)
+        except OSError:
+            return  # no IPv6 here
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     def check(self, ok: bool, error: str, problem: str):
@@ -81,6 +90,7 @@ class AuthServer:
             "token_endpoint": f"{ISSUER}/token",
             "jwks_uri": f"{ISSUER}/jwks",
             "userinfo_endpoint": f"{ISSUER}/userinfo",
+            "revocation_endpoint": f"{ISSUER}/revoke",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
@@ -165,9 +175,9 @@ class AuthServer:
         session["refresh_token"] = secrets.token_urlsafe(32)
         self.sessions[session["refresh_token"]] = session
         return {
-            "access_token": self.access_token(session["subject"], ACCESS_TOKEN_SECONDS),
+            "access_token": self.access_token(session["subject"], self.access_token_seconds),
             "token_type": "Bearer",
-            "expires_in": ACCESS_TOKEN_SECONDS,
+            "expires_in": self.access_token_seconds,
             "refresh_token": session["refresh_token"],
             "scope": session["scope"],
         }
@@ -192,6 +202,7 @@ class AuthServer:
         self.token_failure = settings.get("token_failure", self.token_failure)
         self.refresh_delay = settings.get("refresh_delay", self.refresh_delay)
         self.login_delay = settings.get("login_delay", self.login_delay)
+        self.access_token_seconds = settings.get("access_token_seconds", self.access_token_seconds)
         if settings.get("revoke_sessions"):
             for session in self.sessions.values():
                 session["revoked"] = True
@@ -204,6 +215,10 @@ class AuthServer:
             # Older than any clock skew the backend allows for
             "expired_access_token": self.access_token(self.subject, -3600),
         }
+
+
+class _IPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
 
 
 class _Handler(BaseHTTPRequestHandler):

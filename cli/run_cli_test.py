@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
-"""Run CLI tests with backend auto-start/stop."""
+"""Run CLI tests with backend auto-start/stop.
+
+The backend also gets an external auth server, ``frontend/e2e_auth_server.py``, next to
+its own password login.
+
+Requires: Maven on PATH, and the Python packages ``pytest``, ``pytest-cov``, ``pytest-mock``,
+``requests``, ``psutil`` and ``pyjwt[crypto]``.
+"""
 import json
+import os
 import subprocess
 import time
 import requests
@@ -8,9 +16,14 @@ import sys
 from pathlib import Path
 import shutil
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "frontend"))
+import e2e_auth_server
+
 BASE_URL = "http://localhost:8080"
 BACKEND_LOG = Path(__file__).parent / "tests" / "backend.log"
 CONFIG_FILE = Path.home() / ".tracko-cli.json"
+# Where the CLI sends the browser back to after an SSO login
+REDIRECT_URI = "http://127.0.0.1:43823/oauth2redirect"
 # Categories the CLI tests depend on. The backend seeds these via an
 # ApplicationRunner that finishes *after* the web server starts accepting
 # requests, so /api/health can return 200 before they exist. Gate on them
@@ -55,6 +68,12 @@ def start_backend():
     proc = subprocess.Popen(
         [mvn_cmd, "spring-boot:run", "-Dspring-boot.run.profiles=test"],
         cwd=backend_dir,
+        env={
+            **os.environ,
+            "AUTH_EXTERNAL_ISSUER": e2e_auth_server.ISSUER,
+            "AUTH_EXTERNAL_AUDIENCE": e2e_auth_server.AUDIENCE,
+            "AUTH_EXTERNAL_CLIENT_ID": e2e_auth_server.CLIENT_ID,
+        },
         stdout=open(log_file, "w", encoding="utf-8"),
         stderr=subprocess.STDOUT,
         text=True,
@@ -219,6 +238,8 @@ def stop_backend(proc):
 
 def main():
     """Main entry point."""
+    e2e_auth_server.AuthServer(REDIRECT_URI).start()
+
     proc = start_backend()
     if not proc:
         return 1

@@ -88,6 +88,10 @@ def show(
         # Mask token for security
         if k == "token" and v:
             v = v[:10] + "..." + v[-5:]
+        elif k == "sso":
+            v = f"Logged in at {v['issuer']}"
+        elif k == "sso_pending":
+            v = "Not finished"
         table.add_row(k, str(v))
     
     console.print(table)
