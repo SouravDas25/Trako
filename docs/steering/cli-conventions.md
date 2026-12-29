@@ -17,6 +17,7 @@ cli/
 │   ├── config.py    # Profile/config management
 │   ├── sso.py       # Login through the external auth server
 │   ├── tls.py       # Certificate checks for every connection
+│   ├── updater.py   # Automatic updates of the packaged binary
 │   └── output.py    # Rich console output helpers
 ├── utils/           # Utility modules
 │   ├── prompts.py   # Interactive prompts
