@@ -10,7 +10,8 @@ services:
       POSTGRES_USER: ${DB_USER:-tracko}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-tracko}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # Only for programs on this computer. Trako itself uses the network of Docker.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - tracko_postgres_data:/var/lib/postgresql/data
 
@@ -22,6 +23,7 @@ services:
     depends_on:
       - db
     ports:
+      # Not 8081: it has the metrics, which need no login. See docs/monitoring.md
       - "80:80"
       - "443:443"
     environment:

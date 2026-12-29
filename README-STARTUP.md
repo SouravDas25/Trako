@@ -67,7 +67,7 @@ An Android emulator reaches the backend at `http://10.0.2.2:8080`.
 docker compose up --build
 ```
 
-For a login through your own auth server, see [External login](docs/external-auth.md).
+For a login through your own auth server, see [External login](docs/external-auth.md). To watch the server with Grafana, see [Metrics and logs](docs/monitoring.md).
 
 ## If something does not work
 

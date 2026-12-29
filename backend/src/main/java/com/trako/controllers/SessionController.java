@@ -80,7 +80,7 @@ public class SessionController {
             String jwtToken = jwtTokenUtil.generateToken((UserDetails) authenticate.getPrincipal());
             return ResponseEntity.ok(new JwtResponse(jwtToken));
         } catch (AuthenticationException ex) {
-            log.warn("AuthenticationException during sign-in for phoneNo={}", authicationRequest.getPhoneNo());
+            log.warn("Login failed for user {}", user == null ? "unknown" : user.getId());
             if (user != null && loginAttemptService.onFailure(user)) {
                 return lockedResponse(user);
             }
@@ -105,7 +105,7 @@ public class SessionController {
 
             boolean ok = passwordEncoder.matches(loginRequest.getPassword(), user.getPassword());
             if (!ok) {
-                log.warn("Login failed for username={}", loginRequest.getUsername());
+                log.warn("Login failed for user {}", user.getId());
                 if (loginAttemptService.onFailure(user)) {
                     return lockedResponse(user);
                 }
@@ -118,7 +118,7 @@ public class SessionController {
             String jwtToken = jwtTokenUtil.generateToken(userDetails);
             return ResponseEntity.ok(new JwtResponse(jwtToken));
         } catch (AuthenticationException ex) {
-            log.warn("AuthenticationException during login for username={}", loginRequest.getUsername());
+            log.warn("AuthenticationException during login");
             return Response.unauthorized();
         }
     }

@@ -48,6 +48,10 @@ All code lives under `com.trako`:
 - Token secret and validity configured in `application.properties`
 - Use `@PreAuthorize` or security config for endpoint-level authorization
 
+## Logging
+- Use an SLF4J logger, not `System.out`
+- Log ids, not what a user entered: no phone numbers, email addresses, names, amounts or search texts. The logs are collected outside the server
+
 ## Database & Migrations
 - All schema changes go through Liquibase changelogs in `src/main/resources/db/changelog/`
 - Master changelog: `db.changelog-master.yaml`

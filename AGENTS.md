@@ -196,6 +196,7 @@ All integration tests extend `BaseIntegrationTest` (`backend/src/test/java/com/t
 ### Key Config
 
 - JWT secret: `application.properties` → `jwt.secret`
+- Metrics: `/actuator/prometheus` on port 8081, without a login, so that port must stay private (see `docs/monitoring.md`)
 - Dev DB: file-based H2 at `./tracko-dev-db` (relative to `backend/`)
 - Profiles: `dev` (default, H2), `prod` (PostgreSQL — requires env vars `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)
 

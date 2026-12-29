@@ -62,10 +62,6 @@ public class StatsController {
         String currentUserId = userService.loggedInUser().getId();
 
         Date anchor = (date == null) ? new Date() : date;
-        System.out.println("[StatsController] /api/stats/summary range=" + range
-                + " transactionType=" + transactionType
-                + " accountId=" + accountId
-                + " anchor=" + anchor);
 
         StatsResponseDTO dto = statsService.getStats(currentUserId, r, transactionType, accountId, anchor, startDate, endDate);
         return Response.ok(dto);
