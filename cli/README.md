@@ -23,7 +23,7 @@ trako --help
 ```bash
 curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-linux-x86_64 -o trako
 chmod +x trako
-sudo mv trako /usr/local/bin/
+mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
@@ -33,12 +33,15 @@ trako --help
 # Intel: use trako-macos-x86_64
 curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-macos-arm64 -o trako
 chmod +x trako
-sudo mv trako /usr/local/bin/
+mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
 The files for macOS are added to a release some minutes after the others. If yours is
 missing, take it from an [older release](https://github.com/SouravDas25/Trako/releases).
+
+If the shell does not find `trako`, add `~/.local/bin` to your `PATH`. In a folder that only root can write to, such as
+`/usr/local/bin`, the binary cannot update itself.
 
 Once installed, the binary updates itself — see [Updating](#updating).
 
@@ -221,8 +224,7 @@ The standalone binary keeps itself up to date. At most once a day, after a comma
 - Messages about updates go to **stderr**, so they never end up in `--raw` or piped output. The exit code is the one
   of your command.
 - You need permission to write to the folder of the binary. If you have none, for example in `/usr/local/bin`, you are
-  told about new versions instead. Install them with `sudo trako update apply`, or move the binary to a folder of your
-  own, such as `~/.local/bin`.
+  told about new versions instead. Install them with `sudo trako update apply`, or move the binary to `~/.local/bin`.
 
 ```bash
 trako update                              # Show current vs. latest version

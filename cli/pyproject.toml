@@ -22,8 +22,10 @@ dependencies = [
 [project.scripts]
 trako = "cli.main:main"
 
-[tool.setuptools.packages.find]
-include = ["cli*"]
+# This folder is the package itself, so setuptools cannot find it by its name.
+[tool.setuptools]
+packages = ["cli", "cli.commands", "cli.core", "cli.utils"]
+package-dir = { "cli" = "." }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
