@@ -78,7 +78,7 @@ task clean           # Clean build artifacts
 ```bash
 cd cli
 python -m cli --help
-python -m cli login --username user@example.com --password password
+python -m cli auth login --username user@example.com --password password
 python seed_database.py   # Seed dev database with sample data
 ```
 
