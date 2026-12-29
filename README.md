@@ -115,5 +115,6 @@ Backend API runs at `http://localhost:8080`. Uses an H2 database in a file in de
 |-------|-------------|
 | **[App Guide](docs/README.md)** | How to use the app, step by step with pictures |
 | **[Startup Guide](README-STARTUP.md)** | Run the server and the app yourself, by hand or with Docker |
+| **[Metrics and logs](docs/monitoring.md)** | Watch the server with Prometheus, Loki and Grafana |
 | **[CLI Guide](cli/README.md)** | Full CLI command reference |
 | **[CSV Import](cli/README.md#csv-import)** | Bring in transactions from a CSV file |

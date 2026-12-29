@@ -22,6 +22,7 @@ services:
     depends_on:
       - db
     ports:
+      # Not 8081: it has the metrics, which need no login. See docs/monitoring.md
       - "80:80"
       - "443:443"
     environment:
