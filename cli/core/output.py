@@ -1,4 +1,5 @@
 """Rich output helpers for CLI."""
+import io
 import sys
 import json
 from typing import Any
@@ -8,7 +9,12 @@ from rich.console import Console
 from rich.table import Table
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-# Force UTF-8 to prevent encoding errors on Windows
+# Windows uses an old encoding for output that goes to a file or another program, and a container without a language
+# setting may use ASCII. Neither has "✓" or "₹".
+for _stream in (sys.stdout, sys.stderr):
+    if isinstance(_stream, io.TextIOWrapper) and _stream.encoding.lower().replace("-", "") != "utf8":
+        _stream.reconfigure(encoding="utf-8")
+
 console = Console()
 # Progress goes here, so that the output of --raw is nothing but JSON.
 progress_console = Console(stderr=True)

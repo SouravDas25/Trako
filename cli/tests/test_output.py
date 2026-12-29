@@ -1,4 +1,9 @@
 """Tests for output helpers."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from io import StringIO
 from unittest.mock import patch
@@ -68,3 +73,17 @@ def test_create_table_with_columns():
     
     assert len(table.columns) == 2
     assert len(table.rows) == 1
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "ascii"])
+def test_output_in_an_old_encoding(encoding, tmp_path):
+    """Windows redirects output in cp1252, and a container without a language setting may use ASCII."""
+    result = subprocess.run(
+        [sys.executable, "-m", "cli", "config", "list"],
+        cwd=Path(__file__).resolve().parents[2],
+        env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "PYTHONIOENCODING": encoding,
+             "TRACKO_PROFILE": "default"},
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+    assert "Configuration Profiles" in " ".join(result.stdout.decode("utf-8").split())
