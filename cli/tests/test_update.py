@@ -102,6 +102,9 @@ class Installation:
     def __call__(self, *args: str, **env: str) -> tuple[int, str, str]:
         return self.finish(self.start(*args, **env))
 
+    def installed(self) -> str:
+        return {INSTALLED: "v1", WORKING: "v2"}.get(self.binary.read_bytes(), "another")
+
     def last_check_was(self, hours_ago: float):
         """Let time pass since the last time the CLI looked for an update."""
         config_file = self.home / ".tracko-cli.json"
@@ -112,7 +115,7 @@ class Installation:
 
     def is_unchanged(self) -> bool:
         """Still the old binary, and nothing was left next to it."""
-        return self.binary.read_bytes() == INSTALLED and os.listdir(self.folder) == ["trako.exe"]
+        return self.installed() == "v1" and os.listdir(self.folder) == ["trako.exe"]
 
 
 @pytest.fixture
@@ -135,7 +138,7 @@ def test_updates_itself(trako):
     code, output, notices = trako("config", "list")
 
     assert code == 0
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
     assert "v2" in notices
     assert "v2" not in output  # scripts read this
     if os.name != "nt":
@@ -156,7 +159,7 @@ def test_result_of_the_command_stays_the_same(trako):
     code, output, _ = trako("config", "show", "--profile", "unknown")
     assert code == 1
     assert "not found" in output
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 def test_commands_at_the_same_time_update_once(trako, github):
@@ -164,7 +167,7 @@ def test_commands_at_the_same_time_update_once(trako, github):
 
     assert [code for code, _, _ in results] == [0] * 5
     assert github.requests.count("/download") == 1
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 # --- Other commands that are running -----------------------------------------
@@ -187,14 +190,14 @@ def test_update_waits_for_other_commands(trako, other_command):
     assert code == 0
     assert "v2" in notices
     assert other_command.poll() is not None
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 def test_update_is_put_off_while_other_commands_run(trako, github, other_command):
     code, _, notices = trako("config", "list", TEST_WAIT="0.2")
     assert code == 0
     assert "pdate" not in notices
-    assert trako.binary.read_bytes() == LONG_RUNNING.read_bytes()
+    assert trako.installed() == "another"
 
     # It does not download the update again with every command, but later on the same day.
     downloads = github.requests.count("/download")
@@ -202,7 +205,7 @@ def test_update_is_put_off_while_other_commands_run(trako, github, other_command
     assert github.requests.count("/download") == downloads
     trako.last_check_was(hours_ago=1.5)
     trako("config", "list")
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 # --- Updates that go wrong ---------------------------------------------------
@@ -265,7 +268,7 @@ def test_automatic_updates_can_be_turned_on_again(trako):
     trako("update", "enable", "--no-auto-update")
     trako("update", "enable")
     trako("config", "list")
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 def test_updates_can_be_turned_off(trako, github):
@@ -284,7 +287,7 @@ def test_update_by_hand(trako):
     code, output, _ = trako("update", "apply")
     assert code == 0
     assert "v2" in output
-    assert trako.binary.read_bytes() == WORKING
+    assert trako.installed() == "v2"
 
 
 def test_update_by_hand_that_goes_wrong(trako, github):

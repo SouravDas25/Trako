@@ -196,11 +196,17 @@ def _replace_when_unused(binary: str, new_binary: str) -> None:
 def _is_used_by_others(binary: str) -> bool:
     # A packaged binary runs as two processes, and the first one is the parent of this one.
     own = {os.getpid(), *(process.pid for process in psutil.Process().parents())}
-    return any(
-        process.info["exe"] and os.path.normcase(process.info["exe"]) == os.path.normcase(binary)
-        for process in psutil.process_iter(["exe"])
-        if process.pid not in own
-    )
+    for process in psutil.process_iter(["exe"]):
+        if process.pid in own or os.path.normcase(process.info["exe"] or "") != os.path.normcase(binary):
+            continue
+        try:
+            # A command that has ended stays in the list as a zombie until its parent notices. In containers that can
+            # take forever.
+            if process.status() != psutil.STATUS_ZOMBIE:
+                return True
+        except psutil.NoSuchProcess:
+            pass
+    return False
 
 
 def _replace(binary: str, new_binary: str) -> None:
