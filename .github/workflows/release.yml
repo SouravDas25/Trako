@@ -1,18 +1,17 @@
 name: Build & Release Trako
 
-# A push to main waits for an hour. Then the newest commit of main is released, with
-# everything that was pushed in the meantime. To release without the wait, start this
-# workflow by hand.
+# A push to main starts a run at once. Runs are never parallel, see concurrency: a push
+# during a run waits until that run is done. Then a single run releases the newest
+# commit of main, with everything that was pushed in the meantime.
 #
-# Only one run is active at a time, see concurrency. A push during that run starts
-# the next run once it is done. Of several such pushes only the last keeps its run,
-# and GitHub shows the others as cancelled. Nothing is lost, because a run releases
-# the newest commit and not the one that started it.
+# Of several pushes that wait, only the last keeps its run, and GitHub shows the others
+# as cancelled. Nothing is lost, because a run releases the newest commit and not the
+# one that started it.
 #
-# The hour is the wait timer of the "release-wait" environment, in the settings of
-# the repository. A release makes a version tag on its commit, once its files for
-# Android, Linux and Windows are uploaded, so a commit with such a tag is already
-# released. The files for macOS follow later, see build-macos.
+# A release makes a version tag on its commit, once the Docker image is published and the
+# files for Android, Linux and Windows are uploaded. So a commit with such a tag is
+# already released, and its image can be deployed. The files for macOS follow later, see
+# build-macos.
 on:
   push:
     branches:
@@ -22,15 +21,13 @@ on:
 permissions:
   contents: write
 
-# A start by hand does not wait for the active run. It takes its place.
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: false
 
 jobs:
   gate:
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'push' && 'release-wait' || 'release-now' }}
     outputs:
       release: ${{ steps.check.outputs.release }}
       sha: ${{ steps.check.outputs.sha }}
@@ -244,7 +241,7 @@ jobs:
 
   # ── Release ──────────────────────────────────────────────────────────
   release:
-    needs: [gate, build-linux, build-windows, build-android]
+    needs: [gate, docker, build-linux, build-windows, build-android]
     runs-on: ubuntu-latest
 
     steps:
