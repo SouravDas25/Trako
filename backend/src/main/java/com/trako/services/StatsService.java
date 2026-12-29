@@ -189,12 +189,6 @@ public class StatsService {
                 break;
         }
 
-        System.out.println("[StatsService] computed period range=" + range
-                + " accountId=" + accountId
-                + " anchor=" + now
-                + " start=" + DATE_FMT.format(currentStart)
-                + " end=" + DATE_FMT.format(addDays(currentEnd, -1)));
-
         List<StatsPointDTO> series = buildSeriesFromDb(userId, range, transactionType, accountId, now, currentStart, currentEnd);
 
         Map<Long, String> categoryNames = new HashMap<>();

@@ -33,12 +33,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, wrapped);
         } finally {
             long tookMs = System.currentTimeMillis() - start;
-            String uri = request.getRequestURI();
-            String qs = request.getQueryString();
-            if (qs != null && !qs.isBlank()) {
-                uri = uri + "?" + qs;
-            }
-            log.info("{} {} -> {} ({}ms)", request.getMethod(), uri, wrapped.getStatusCode(), tookMs);
+            // Without the query string: it can contain what the user searched for.
+            log.info("{} {} -> {} ({}ms)", request.getMethod(), request.getRequestURI(), wrapped.getStatusCode(), tookMs);
         }
     }
 

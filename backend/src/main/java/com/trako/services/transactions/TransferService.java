@@ -77,8 +77,7 @@ public class TransferService {
     @Transactional
     public TransferResult createTransfer(String userId, Long fromAccountId, Long toAccountId,
                                          Date date, Double originalAmount, String originalCurrency, Double exchangeRate, String name, String comments) {
-        logger.info("Creating transfer: {} {} from account {} to account {} for user {}",
-                originalAmount, originalCurrency, fromAccountId, toAccountId, userId);
+        logger.info("Creating transfer from account {} to account {} for user {}", fromAccountId, toAccountId, userId);
 
         if (originalCurrency == null) {
             throw new IllegalArgumentException("Original currency is required for transfer");

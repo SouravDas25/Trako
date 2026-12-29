@@ -43,7 +43,7 @@ public class LocalTokenVerifier implements TokenVerifier {
             if (jwtTokenUtil.validateToken(token, user)) {
                 return Optional.of(user);
             }
-            log.warn("Token validation failed for user: {}", username);
+            log.warn("Token validation failed");
         } catch (ExpiredJwtException e) {
             log.warn("JWT Token has expired", e);
         } catch (UsernameNotFoundException e) {

@@ -165,7 +165,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 Optional<UserDetails> verifiedUser = verify(jwtToken);
                 if (verifiedUser.isPresent()) {
                     UserDetails userDetails = verifiedUser.get();
-                    logger.info("JwtRequestFilter: Token is valid for user: " + userDetails.getUsername() + ". Setting authentication.");
+                    logger.info("JwtRequestFilter: Token is valid. Setting authentication.");
 
                     // Create authentication token with user details and authorities
                     UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken = new UsernamePasswordAuthenticationToken(
@@ -184,7 +184,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             } else {
                 // Log if user is already authenticated (useful for debugging)
                 if (jwtToken != null) {
-                    logger.info("JwtRequestFilter: SecurityContext already has authentication: " + SecurityContextHolder.getContext().getAuthentication());
+                    logger.info("JwtRequestFilter: SecurityContext already has authentication");
                 }
             }
 

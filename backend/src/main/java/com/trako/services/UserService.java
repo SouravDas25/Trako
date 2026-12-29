@@ -97,8 +97,6 @@ public class UserService {
     }
 
     public String save(UserSaveRequest userSaveRequest) {
-
-        log.info("User Save Request : {}", userSaveRequest);
         String phnNo = CommonUtil.extractPhoneNumber(userSaveRequest.getPhoneNo());
         if (phnNo == null) {
             return null;
@@ -111,7 +109,7 @@ public class UserService {
         if (userSaveRequest.getEmail() != null && !userSaveRequest.getEmail().isBlank()) {
             User emailOwner = usersRepository.findByEmail(userSaveRequest.getEmail());
             if (emailOwner != null && (isPreset == null || !emailOwner.getId().equals(isPreset.getId()))) {
-                log.warn("User save rejected: email {} already in use", userSaveRequest.getEmail());
+                log.warn("User save rejected: email already in use");
                 return null;
             }
         }
@@ -146,7 +144,7 @@ public class UserService {
         // For a brand new user, password must be provided.
         // For updates, allow missing password to keep existing password unchanged.
         if (isPreset == null && !hasPassword) {
-            log.warn("User create rejected: missing password for phoneNo={}", phnNo);
+            log.warn("User create rejected: missing password");
             return null;
         }
 

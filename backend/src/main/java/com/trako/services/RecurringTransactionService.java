@@ -177,7 +177,7 @@ public class RecurringTransactionService {
             return;
         }
 
-        logger.info("Processing recurring transaction: {} (ID: {})", rt.getName(), rt.getId());
+        logger.info("Processing recurring transaction ID: {}", rt.getId());
 
         // Catch-up loop: backfill one entry per missed period until nextRunDate is in the future.
         // Each entry is dated to the period it belongs to, keeping budgets/summaries accurate.
