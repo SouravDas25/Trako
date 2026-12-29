@@ -60,6 +60,36 @@ jobs:
           path: cli/tests/backend.log
           if-no-files-found: warn
 
+  cli-binary-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install the CLI as its README says
+        run: |
+          python -m pip install --upgrade pip
+          pip install ./sdk
+          pip install ./cli
+          pip install pyinstaller
+
+      - name: Run the installed CLI
+        run: trako --help
+        working-directory: docs
+
+      - name: Build the binary, and let it update itself
+        run: python cli/run_binary_test.py
+
   frontend-e2e:
     runs-on: ubuntu-latest
 
@@ -113,7 +143,7 @@ jobs:
 
   docker-build:
     runs-on: ubuntu-latest
-    needs: [backend-test, cli-test, frontend-e2e]
+    needs: [backend-test, cli-test, cli-binary-test, frontend-e2e]
 
     steps:
       - uses: actions/checkout@v4
