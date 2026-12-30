@@ -194,7 +194,7 @@ class SmartAddItemController extends ChangeNotifier {
   void updateCalculatedAmount() {
     if (selectedCurrency != baseCurrency) {
       double amt = CommonUtil.parseAmount(amountController.text);
-      double rate = double.tryParse(exchangeRateController.text) ?? 1.0;
+      double rate = CommonUtil.parseRate(exchangeRateController.text) ?? 0.0;
       convertedAmount = amt * rate;
     } else {
       convertedAmount = CommonUtil.parseAmount(amountController.text);
@@ -319,6 +319,10 @@ class SmartAddItemController extends ChangeNotifier {
       }
     }
     split.check();
+    final exchangeRate = selectedCurrency == baseCurrency
+        ? 1.0
+        : CommonUtil.parseRate(exchangeRateController.text);
+    if (exchangeRate == null) throw Exception(CommonUtil.rateProblem);
 
     // Clone or use existing (be careful with mutation if save fails)
     // Here we mutate as per original logic but controller isolates it a bit
@@ -327,12 +331,7 @@ class SmartAddItemController extends ChangeNotifier {
     transaction.originalCurrency = selectedCurrency;
     transaction.originalAmount = inputAmount;
 
-    if (selectedCurrency != baseCurrency) {
-      transaction.exchangeRate =
-          double.tryParse(exchangeRateController.text) ?? 1.0;
-    } else {
-      transaction.exchangeRate = 1.0;
-    }
+    transaction.exchangeRate = exchangeRate;
 
     // Legacy amount field (still used for display in UI until refreshed)
     transaction.amount = (inputAmount * (transaction.exchangeRate ?? 1.0));

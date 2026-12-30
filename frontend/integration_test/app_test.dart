@@ -13,6 +13,7 @@ import 'package:tracko/repositories/transaction_repository.dart';
 import 'package:tracko/services/auth_service.dart';
 
 import 'external_login_scenarios.dart';
+import 'save_scenarios.dart';
 import 'split_scenarios.dart';
 import 'ui_issue_scenarios.dart';
 
@@ -288,6 +289,7 @@ void main() {
   });
 
   uiIssueScenarios();
+  saveScenarios();
   splitScenarios();
   externalLoginScenarios();
 }

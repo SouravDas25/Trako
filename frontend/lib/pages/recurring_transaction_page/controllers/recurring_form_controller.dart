@@ -109,13 +109,14 @@ class RecurringFormController extends ChangeNotifier {
 
   void _updateConvertedAmount() {
     convertedAmount =
-        CommonUtil.parseAmount(amountController.text) * _exchangeRate;
+        CommonUtil.parseAmount(amountController.text) * (_exchangeRate ?? 0.0);
     notifyListeners();
   }
 
-  double get _exchangeRate => selectedCurrency == baseCurrency
+  /// Null if what is filled in cannot be used.
+  double? get _exchangeRate => selectedCurrency == baseCurrency
       ? 1.0
-      : double.tryParse(exchangeRateController.text) ?? 1.0;
+      : CommonUtil.parseRate(exchangeRateController.text);
 
   void setCurrency(String currency) {
     selectedCurrency = currency;
@@ -173,6 +174,7 @@ class RecurringFormController extends ChangeNotifier {
       return 'Please select a destination account';
     }
     if (nameController.text.isEmpty) return 'Please enter a description';
+    if (_exchangeRate == null) return CommonUtil.rateProblem;
     return null;
   }
 
@@ -202,7 +204,7 @@ class RecurringFormController extends ChangeNotifier {
     rt.originalAmount = amount;
     rt.exchangeRate = _exchangeRate;
     // Only shown until the list loads again.
-    rt.amount = amount * _exchangeRate;
+    rt.amount = amount * _exchangeRate!;
     rt.transactionType = transactionType;
     rt.frequency = frequency;
     rt.startDate = startDate;
