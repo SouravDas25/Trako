@@ -36,6 +36,7 @@ class _CurrencyDialogState extends State<CurrencyDialog> {
   late final _rateController = TextEditingController(
       text: widget.existing?.exchangeRate.toString() ?? '');
   bool _isFetching = false;
+  String? _rateProblem;
 
   @override
   void dispose() {
@@ -65,13 +66,14 @@ class _CurrencyDialogState extends State<CurrencyDialog> {
   }
 
   Future<void> _save() async {
-    if (_rateController.text.isEmpty) return;
+    final rate = CommonUtil.parseRate(_rateController.text);
+    setState(() => _rateProblem = rate == null ? CommonUtil.rateProblem : null);
+    if (rate == null) return;
     final navigator = Navigator.of(context);
     LoadingDialog.show(context);
     try {
-      await widget.onSave(UserCurrency(
-          currencyCode: _currency,
-          exchangeRate: double.parse(_rateController.text)));
+      await widget
+          .onSave(UserCurrency(currencyCode: _currency, exchangeRate: rate));
       navigator.pop(); // The loading dialog.
       navigator.pop();
     } catch (e) {
@@ -124,10 +126,13 @@ class _CurrencyDialogState extends State<CurrencyDialog> {
         Expanded(
           child: TextField(
             controller: _rateController,
+            inputFormatters: [CommonUtil.commaToPoint],
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: "Exchange Rate",
               helperText: "1 $_currency = ? ${widget.baseCurrency}",
+              errorText: _rateProblem,
+              errorMaxLines: 2,
             ),
           ),
         ),

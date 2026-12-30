@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:tracko/Utils/AppLog.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/Utils/ConstantUtil.dart';
@@ -90,6 +91,21 @@ class CommonUtil {
   /// The number in an amount field, or 0 if there is none.
   static double parseAmount(String text) =>
       double.tryParse(text.replaceAll(",", "")) ?? 0.0;
+
+  static const String rateProblem =
+      'The exchange rate has to be a number above zero';
+
+  /// The exchange rate in [text], or null if there is no usable one. Do not
+  /// replace that with 1, or a wrong amount gets saved.
+  static double? parseRate(String text) {
+    final rate = double.tryParse(text.trim());
+    return rate != null && rate.isFinite && rate > 0 ? rate : null;
+  }
+
+  /// For the field of an exchange rate. Many keyboards only have a comma there.
+  static final TextInputFormatter commaToPoint =
+      TextInputFormatter.withFunction((_, value) =>
+          value.copyWith(text: value.text.replaceAll(',', '.')));
 
   /// Formats an amount with a specific currency code, using the same logic as
   /// [toCurrency] but allowing the caller to override the currency.

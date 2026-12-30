@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_masked_text2/flutter_masked_text2.dart';
+import 'package:tracko/Utils/CommonUtil.dart';
 import 'package:tracko/Utils/enums.dart';
 import 'package:tracko/component/app_card.dart';
 import 'package:tracko/component/app_dropdown.dart';
@@ -121,6 +122,7 @@ class AmountInputSection extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: exchangeRateController,
+                  inputFormatters: [CommonUtil.commaToPoint],
                   keyboardType:
                       TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(

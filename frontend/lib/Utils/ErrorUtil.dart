@@ -29,7 +29,7 @@ class ErrorUtil {
     }
     final status = error.response?.statusCode;
     if (status == 401 || status == 403) {
-      return 'You do not have access. Please log in again.';
+      return 'This does not exist any more, or you do not have access to it.';
     }
     if (status == 404) return 'This item no longer exists.';
     final data = error.response?.data;

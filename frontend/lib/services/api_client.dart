@@ -68,6 +68,30 @@ class ApiClient {
     return true;
   }
 
+  /// Whether the backend still accepts the login after it has refused [failed].
+  ///
+  /// It also answers 401 for things that belong to someone else, or do not
+  /// exist any more. If it cannot be reached now, the login may still be good.
+  Future<bool> _isStillLoggedIn(RequestOptions failed) async {
+    const me = '${ApiConfig.users}/me';
+    if (failed.path == me || _loginPaths.contains(failed.path)) return false;
+    final token = await _readToken();
+    if (token == null || token.isEmpty) return false;
+    try {
+      // Not with _dio, which would handle a refusal like any other.
+      await Dio(BaseOptions(
+        baseUrl: _dio.options.baseUrl,
+        connectTimeout: _dio.options.connectTimeout,
+        receiveTimeout: _dio.options.receiveTimeout,
+        headers: {'Authorization': 'Bearer $token'},
+      )).get<dynamic>(me);
+      return true;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      return code != 401 && code != 403;
+    }
+  }
+
   static void resetAuthSuppression() {
     _suppressAuthHeader = false;
   }
@@ -143,7 +167,11 @@ class ApiClient {
           AppLog.d(
               '[ApiClient] onError auth-failure code=$code path=${err.requestOptions.path} autoSigningOut=$_isAutoSigningOut');
         }
-        if ((code == 401 || code == 403) && !_isAutoSigningOut) {
+        // The other requests that fail at the same time wait here as well.
+        if ((code == 401 || code == 403) &&
+            !_isAutoSigningOut &&
+            !await _isStillLoggedIn(request) &&
+            !_isAutoSigningOut) {
           _isAutoSigningOut = true;
           _suppressAuthHeader = true;
           AppLog.d('[ApiClient] auto-signout: start');
