@@ -39,13 +39,13 @@ public class FuzzyMatchingService {
 
     /**
      * Check if a text contains a fuzzy match for the query.
-     * Slides a window of query length across the text and checks
-     * if any window has similarity >= threshold.
+     * Compares the full text, and then slides a window of query length across it
+     * and checks if any window has similarity >= threshold.
      *
      * @param text      the text to search within
      * @param query     the search query
      * @param threshold minimum similarity score (0.0-1.0) to consider a match
-     * @return true if any window in the text matches the query at or above the threshold
+     * @return true if the text or any window in it matches the query at or above the threshold
      */
     public boolean fuzzyContains(String text, String query, double threshold) {
         if (text == null || query == null || text.isEmpty() || query.isEmpty()) {
@@ -60,13 +60,13 @@ public class FuzzyMatchingService {
             return true;
         }
 
-        int queryLen = lowerQuery.length();
-        if (queryLen > lowerText.length()) {
-            // Compare the full strings when query is longer than text
-            return calculateSimilarity(text, query) >= threshold;
+        // "Wi-Fi" is like "wifi", but no window of four letters in it is
+        if (calculateSimilarity(text, query) >= threshold) {
+            return true;
         }
 
         // Slide a window of query length across the text
+        int queryLen = lowerQuery.length();
         for (int i = 0; i <= lowerText.length() - queryLen; i++) {
             String window = lowerText.substring(i, i + queryLen);
             double similarity = calculateSimilarity(window, lowerQuery);
@@ -81,6 +81,7 @@ public class FuzzyMatchingService {
     /**
      * Find all fuzzy matches in text and return their positions.
      * Similar to fuzzyContains but returns all match positions as List of MatchPosition.
+     * The full text is one match if only the text as a whole is similar enough.
      *
      * @param text      the text to search within
      * @param query     the search query
@@ -98,15 +99,6 @@ public class FuzzyMatchingService {
         String lowerQuery = query.toLowerCase();
         int queryLen = lowerQuery.length();
 
-        if (queryLen > lowerText.length()) {
-            // Compare the full strings when query is longer than text
-            double similarity = calculateSimilarity(text, query);
-            if (similarity >= threshold) {
-                matches.add(new MatchPosition(0, text.length(), similarity, text));
-            }
-            return matches;
-        }
-
         // Slide a window of query length across the text
         for (int i = 0; i <= lowerText.length() - queryLen; i++) {
             String window = lowerText.substring(i, i + queryLen);
@@ -117,6 +109,13 @@ public class FuzzyMatchingService {
 
                 // Skip ahead past this match to avoid overlapping matches
                 i += queryLen - 1;
+            }
+        }
+
+        if (matches.isEmpty()) {
+            double similarity = calculateSimilarity(text, query);
+            if (similarity >= threshold) {
+                matches.add(new MatchPosition(0, text.length(), similarity, text));
             }
         }
 
