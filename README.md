@@ -60,7 +60,7 @@ Download the latest binary from [GitHub Releases](https://github.com/SouravDas25
 curl -fsSL https://raw.githubusercontent.com/SouravDas25/Trako/main/scripts/install.sh | bash
 ```
 
-This auto-detects your OS and architecture, downloads the right binary, and installs it to `/usr/local/bin`. Run the same command again to update.
+This auto-detects your OS and architecture, downloads the right binary, and installs it to `/usr/local/bin`. Run the same command again to update. There is no binary for Apple Silicon Macs.
 
 **Windows (PowerShell):**
 ```powershell

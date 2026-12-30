@@ -10,7 +10,7 @@ name: Build & Release Trako
 #
 # A release makes a version tag on its commit, once the Docker image is published and the
 # files for Android, Linux and Windows are uploaded. So a commit with such a tag is
-# already released, and its image can be deployed. The files for macOS follow later, see
+# already released, and its image can be deployed. The file for macOS follows later, see
 # build-macos.
 on:
   push:
@@ -277,24 +277,16 @@ jobs:
             trako-windows-x86_64.exe
 
   # ── macOS builds ─────────────────────────────────────────────────────
-  # Intel (x86_64): macos-15-intel for older Mac support
-  # Apple Silicon (arm64): macos-15 for M1/M2/M3+ Macs
+  # For Intel only. Nobody uses the CLI on Apple Silicon, and GitHub hardly ever has such a
+  # Mac free. To add it: runner macos-15, file trako-macos-arm64, which the CLI looks for
+  # when it updates itself.
   #
   # PyInstaller can only build for macOS on a Mac, and GitHub drops the job when it
-  # has none free for 15 minutes. So these run after the release, and each adds its
-  # own file to it. To add a missing file later, run the failed job again.
+  # has none free for 15 minutes. So this runs after the release, and adds its file to it.
+  # To add a missing file later, run the failed job again.
   build-macos:
     needs: [gate, release]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            artifact: trako-macos-x86_64
-          - runner: macos-15
-            artifact: trako-macos-arm64
-
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
@@ -325,7 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.gate.outputs.tag }}
-          FILE: ${{ matrix.artifact }}
+          FILE: trako-macos-x86_64
         run: |
           mv dist/trako "$FILE"
           gh release upload "$TAG" "$FILE" --clobber

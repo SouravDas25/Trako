@@ -27,18 +27,17 @@ mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
-**macOS:**
+**macOS (Intel):**
 ```bash
-# Apple Silicon (M1/M2/M3): use trako-macos-arm64
-# Intel: use trako-macos-x86_64
-curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-macos-arm64 -o trako
+curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-macos-x86_64 -o trako
 chmod +x trako
 mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
-The files for macOS are added to a release some minutes after the others. If yours is
-missing, take it from an [older release](https://github.com/SouravDas25/Trako/releases).
+The file for macOS is added to a release some minutes after the others. If it is missing, take it from an
+[older release](https://github.com/SouravDas25/Trako/releases). There is no binary for Apple Silicon (M1 and later):
+[install from source](#install-from-source-requires-python-310) there.
 
 If the shell does not find `trako`, add `~/.local/bin` to your `PATH`. In a folder that only root can write to, such as
 `/usr/local/bin`, the binary cannot update itself.

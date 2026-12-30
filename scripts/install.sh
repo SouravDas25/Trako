@@ -21,7 +21,11 @@ case "$OS" in
   Darwin)
     case "$ARCH" in
       x86_64) ASSET="trako-macos-x86_64" ;;
-      arm64)  ASSET="trako-macos-arm64" ;;
+      arm64)
+        echo "Error: There is no binary for Apple Silicon. Install the CLI from source:"
+        echo "https://github.com/$REPO/blob/main/cli/README.md"
+        exit 1
+        ;;
       *) echo "Error: Unsupported macOS architecture: $ARCH"; exit 1 ;;
     esac
     ;;
