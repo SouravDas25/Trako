@@ -6,6 +6,7 @@ Run via: python cli/run_cli_test.py  (starts backend, logs in, runs pytest)
 import json
 import re
 import tempfile
+import uuid
 
 import pytest
 
@@ -183,6 +184,39 @@ def test_transaction_update_transfer_amount(runner, created_transfer):
     assert _stored_amount(runner, created_transfer) == pytest.approx(120)
 
 
+def test_transaction_update_expense_refuses_income(runner, created_income):
+    """update-expense does not turn an income into an expense."""
+    result = runner.invoke(app, [
+        "transaction", "update-expense", str(created_income), "--name", "Changed",
+    ])
+    assert result.exit_code == 1
+    assert "update-income" in result.output
+    stored = runner.invoke(app, ["transaction", "get", str(created_income)]).output
+    assert '"transactionType": 2' in stored
+    assert "FixtureIncome" in stored
+
+
+def test_transaction_update_income_refuses_expense(runner, created_expense):
+    """update-income does not turn an expense into an income."""
+    result = runner.invoke(app, [
+        "transaction", "update-income", str(created_expense), "--name", "Changed",
+    ])
+    assert result.exit_code == 1
+    assert "update-expense" in result.output
+    stored = runner.invoke(app, ["transaction", "get", str(created_expense)]).output
+    assert '"transactionType": 1' in stored
+    assert "FixtureExpense" in stored
+
+
+def test_transaction_update_expense_refuses_transfer(runner, created_transfer):
+    """update-expense points to update-transfer for a transfer."""
+    result = runner.invoke(app, [
+        "transaction", "update-expense", str(created_transfer), "--name", "Changed",
+    ])
+    assert result.exit_code == 1
+    assert "update-transfer" in result.output
+
+
 def test_transaction_update_transfer(runner, created_transfer):
     """Updating a transfer name prints a success message."""
     result = runner.invoke(app, [
@@ -310,6 +344,24 @@ def test_transaction_import_csv(runner, tmp_path):
     ])
     assert result.exit_code == 0
     assert "imported" in result.stdout.lower()
+
+
+def test_transaction_import_csv_uses_currency_option(runner, tmp_path):
+    """--currency applies to rows without a currency, and only to those."""
+    assert runner.invoke(app, ["currency", "add", "--code", "EUR", "--rate", "100"]).exit_code == 0
+    csv_file = tmp_path / "import.csv"
+    without, with_inr = (f"Csv{uuid.uuid4().hex}" for _ in range(2))
+    csv_file.write_text(
+        "date,amount,type,category,account,currency,name,comments\n"
+        f"2026-03-01,25.0,expense,FOOD,Cash,,{without},test\n"
+        f"2026-03-01,25.0,expense,FOOD,Cash,INR,{with_inr},test\n"
+    )
+    result = runner.invoke(app, ["transaction", "import-csv", "--file", str(csv_file), "--currency", "EUR"])
+    assert result.exit_code == 0
+
+    for name, currency in ((without, "EUR"), (with_inr, "INR")):
+        found = runner.invoke(app, ["transaction", "search", name, "--raw"])
+        assert re.findall(r'"originalCurrency"\s*:\s*"(\w+)"', found.output) == [currency]
 
 
 # ---------------------------------------------------------------------------
