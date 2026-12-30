@@ -1,19 +1,16 @@
 """Self-update commands for Trako CLI."""
-import os
-import platform
-import sys
-import tempfile
+from typing import Annotated
+
 import typer
 
 from ..core.output import console, print_success, print_info, print_error
 from ..core.updater import (
+    UpdateError,
     check_for_update,
-    download_binary,
     get_current_version,
-    get_download_url,
     get_latest_version,
-    get_platform_asset_name,
-    replace_and_exit,
+    install_latest,
+    is_packaged_binary,
 )
 from ..core.config import set_update_setting
 
@@ -64,56 +61,48 @@ def check():
 
 
 @app.command()
-def enable():
-    """Enable the daily automatic update check on startup."""
+def enable(
+    auto_update: Annotated[bool, typer.Option(
+        "--auto-update/--no-auto-update", help="Install new versions, or only tell about them")] = True,
+):
+    """Look for a new version once a day, and install it automatically. This is the default."""
     set_update_setting("auto_update_check", True)
-    print_success("Automatic update checks enabled.")
+    set_update_setting("auto_update", auto_update)
+    if auto_update:
+        print_success("Automatic updates enabled.")
+    else:
+        print_success("You will be told about new versions. Install them with 'trako update apply'.")
 
 
 @app.command()
 def disable():
-    """Disable the daily automatic update check on startup."""
+    """Do not look for new versions, and do not install them automatically."""
     set_update_setting("auto_update_check", False)
-    print_success("Automatic update checks disabled.")
+    print_success("Automatic updates disabled.")
 
 
 @app.command()
 def apply():
     """Download and install the latest version."""
-    if not getattr(sys, "frozen", False):
+    if not is_packaged_binary():
         print_error(
             "Self-update is only available for the packaged binary. "
             "For a source or pip install, update via your package manager instead."
         )
         raise typer.Exit(1)
 
-    asset_name = get_platform_asset_name()
-    if not asset_name:
-        print_error(f"Unsupported platform: {sys.platform} {platform.machine()}")
-        raise typer.Exit(1)
-
     latest = get_latest_version()
-    current = get_current_version()
-
-    if latest and latest == current:
+    if not latest:
+        print_error("Could not check for updates (network error)")
+        raise typer.Exit(1)
+    if latest == get_current_version():
         print_success("Already on the latest version.")
-        raise typer.Exit(0)
+        return
 
-    url = get_download_url(asset_name)
-    if not url:
-        print_error("Could not find download URL for this platform.")
+    print_info(f"Installing {latest}...")
+    try:
+        install_latest()
+    except UpdateError as e:
+        print_error(str(e))
         raise typer.Exit(1)
-
-    print_info(f"Downloading {asset_name} ({latest or 'latest'})...")
-
-    fd, tmp_path = tempfile.mkstemp(prefix='trako-update-')
-    os.close(fd)
-
-    if not download_binary(url, tmp_path):
-        print_error("Download failed.")
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        raise typer.Exit(1)
-
-    print_success("Download complete. Installing...")
-    replace_and_exit(tmp_path)
+    print_success(f"Updated to {latest}.")

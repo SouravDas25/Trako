@@ -1101,7 +1101,11 @@ void uiIssueScenarios() {
         expect(row('TRANSFER'), findsNothing);
 
         // Otherwise the rows would not add up to the total.
-        await tester.tap(find.byTooltip('Next month'));
+        final nextMonth = find.byTooltip('Next month');
+        // Home has one too, and can still be sliding out.
+        await _waitUntil(tester, () async => nextMonth.evaluate().length == 1,
+            () => 'The other tab is still visible');
+        await tester.tap(nextMonth);
         await pumpFor(tester, const Duration(milliseconds: 500));
         await waitFor(tester, row('TRAVEL'));
         expect(row('TRANSFER'), findsOneWidget);

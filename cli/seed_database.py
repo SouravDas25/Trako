@@ -9,12 +9,18 @@ import json
 import sys
 import time
 import datetime
+from contextlib import contextmanager
+from pathlib import Path
+
+# The CLI does not have to be installed
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # SDK must be on path before importing tracko_sdk
-from cli.core.api import make_api_client, sdk_call
+from cli.core.api import get_api_client
 from cli.core import config as tracko_config
 
 import tracko_sdk
+from tracko_sdk.rest import ApiException
 from tracko_sdk.models.login_request import LoginRequest
 from tracko_sdk.models.account_save_request import AccountSaveRequest
 from tracko_sdk.models.category_save_request import CategorySaveRequest
@@ -30,6 +36,23 @@ DEFAULT_BASE_URL = "http://localhost:8080"
 def log(message):
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"[{timestamp}] {message}")
+
+
+@contextmanager
+def make_api_client(base_url: str, token: str | None = None):
+    """The API client of the CLI, but with replies as plain dicts and lists."""
+    with get_api_client(base_url, token) as client:
+        client.deserialize = lambda text, response_type: json.loads(text) if text else None
+        yield client
+
+
+def sdk_call(call):
+    """Return the reply of an API call, or None if Trako refuses it."""
+    try:
+        return call()
+    except ApiException as e:
+        log(f"API error {e.status}: {e.body or e.reason}")
+        return None
 
 
 def _result_id(result) -> int | None:
@@ -285,11 +308,12 @@ def create_transfers(base_url: str, token: str, account_ids: list, base_currency
         api = tracko_sdk.TransactionsApi(api_client)
         for name, from_id, to_id, amount, days_ago in transfers:
             req = TransactionRequest(
-                transactionType="1",
+                transactionType="3",
                 name=name,
                 accountId=int(from_id),
                 toAccountId=int(to_id),
                 originalAmount=amount,
+                originalCurrency=base_currency,
                 date=now - datetime.timedelta(days=days_ago),
             )
             result = sdk_call(lambda r=req: api.create1(r))
@@ -388,6 +412,8 @@ def create_sample_splits(base_url: str, token: str, account_ids: list, category_
             name="Group Dinner",
             comments="Dinner with friends - to be split",
             date=now - datetime.timedelta(days=5),
+            accountId=int(valid_accounts[0]),
+            categoryId=int(valid_cats[0]),
             originalAmount=300.0,
             originalCurrency=base_currency,
         )

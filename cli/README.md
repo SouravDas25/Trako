@@ -23,7 +23,7 @@ trako --help
 ```bash
 curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-linux-x86_64 -o trako
 chmod +x trako
-sudo mv trako /usr/local/bin/
+mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
@@ -33,14 +33,17 @@ trako --help
 # Intel: use trako-macos-x86_64
 curl -L https://github.com/SouravDas25/Trako/releases/latest/download/trako-macos-arm64 -o trako
 chmod +x trako
-sudo mv trako /usr/local/bin/
+mkdir -p ~/.local/bin && mv trako ~/.local/bin/
 trako --help
 ```
 
 The files for macOS are added to a release some minutes after the others. If yours is
 missing, take it from an [older release](https://github.com/SouravDas25/Trako/releases).
 
-Once installed, the binary can update itself — see [Updating](#updating).
+If the shell does not find `trako`, add `~/.local/bin` to your `PATH`. In a folder that only root can write to, such as
+`/usr/local/bin`, the binary cannot update itself.
+
+Once installed, the binary updates itself — see [Updating](#updating).
 
 ### Install from Source (requires Python 3.10+)
 
@@ -211,29 +214,34 @@ trako config set --base-url <url>         # Update URL
 
 ## Updating
 
-If you installed the standalone binary, it can update itself in place:
+The standalone binary keeps itself up to date. At most once a day, after a command, it looks for a new
+[release](https://github.com/SouravDas25/Trako/releases/latest) and installs it. The next command uses the new version.
+
+- The new version is only installed if it matches the checksum of the release and starts on your computer. If
+  anything goes wrong, the old one stays.
+- It waits until no other `trako` command is running, because replacing the binary would break them. If that takes too
+  long, it tries again an hour later.
+- Messages about updates go to **stderr**, so they never end up in `--raw` or piped output. The exit code is the one
+  of your command.
+- You need permission to write to the folder of the binary. If you have none, for example in `/usr/local/bin`, you are
+  told about new versions instead. Install them with `sudo trako update apply`, or move the binary to `~/.local/bin`.
 
 ```bash
 trako update                              # Show current vs. latest version
 trako update check                        # Exit non-zero if an update is available
-trako update apply                        # Download & install the latest release
+trako update apply                        # Install the latest release now
+
+trako update enable --no-auto-update      # Only tell about new versions
+trako update enable                       # Install them automatically again
+trako update disable                      # Do neither
 ```
 
-`trako update apply` fetches the matching binary for your OS/architecture from
-[GitHub Releases](https://github.com/SouravDas25/Trako/releases/latest) and
-replaces the running executable. It only works for the packaged binary — for a
-source or `pip` install, update via `pip` instead.
+The settings are stored in `~/.tracko-cli.json` as `auto_update_check` and `auto_update`.
 
-The CLI also checks for updates automatically on startup, at most once every 24
-hours, and prints a notice on **stderr** when a newer version exists (so it never
-interferes with `--raw`/piped output). Toggle this behavior:
+A source or `pip` install does not update itself. Use `pip` for that.
 
-```bash
-trako update disable                      # Turn off the automatic check
-trako update enable                       # Turn it back on
-```
-
-The setting is stored in `~/.tracko-cli.json` as `auto_update_check`.
+**To take back a bad release,** delete it on GitHub. The one before it is then the latest, and every binary that updates
+itself goes back to it within a day.
 
 ## Troubleshooting
 
@@ -246,7 +254,7 @@ The setting is stored in `~/.tracko-cli.json` as `auto_update_check`.
 | Need different environment | `trako config use <profile>` |
 | Backend not running | Start with `task start` from project root |
 | `update apply` says "packaged binary only" | You have a source/`pip` install — update with `pip` instead |
-| Too many update notices | `trako update disable` |
+| Updates are not wanted | `trako update disable` |
 
 ## Development
 

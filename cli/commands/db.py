@@ -22,6 +22,8 @@ from urllib3.exceptions import MaxRetryError, NewConnectionError
 
 app = typer.Typer(help="Database operations")
 
+NUM_TRANSACTIONS = 90
+
 
 SAMPLE_ACCOUNTS = [
     ("HDFC Savings", "INR"),
@@ -63,6 +65,11 @@ SAMPLE_CURRENCIES = [
 ]
 
 
+def _ids_by_name(items) -> dict[str, int]:
+    """What is there already. Trako refuses a second account or category with the same name, in capitals or not."""
+    return {(item.name or "").strip().casefold(): item.id for item in items or []}
+
+
 @app.command()
 def seed(
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without creating"),
@@ -83,7 +90,7 @@ def seed(
         print_info(f"  - {len(SAMPLE_CONTACTS)} contacts")
         print_info(f"  - {len(SAMPLE_CURRENCIES)} currencies")
         if not skip_transactions:
-            print_info(f"  - ~90 transactions")
+            print_info(f"  - {NUM_TRANSACTIONS} transactions")
         return
 
     try:
@@ -99,12 +106,14 @@ def seed(
             task = progress.add_task("Creating accounts...", total=len(SAMPLE_ACCOUNTS))
             account_ids = []
             with get_api_client(base_url, token) as client:
+                base_currency = unwrap_envelope(tracko_sdk.UsersApi(client).me()).base_currency or "INR"
                 api = tracko_sdk.AccountsApi(client)
+                existing = _ids_by_name(unwrap_envelope(api.get_all6()))
                 for name, currency in SAMPLE_ACCOUNTS:
-                    req = AccountSaveRequest(name=name, currency=currency)
-                    result = unwrap_envelope(api.create7(req))
-                    if result:
-                        account_ids.append(result.id)
+                    account_id = existing.get(name.casefold())
+                    if account_id is None:
+                        account_id = unwrap_envelope(api.create7(AccountSaveRequest(name=name, currency=currency))).id
+                    account_ids.append(account_id)
                     progress.update(task, advance=1)
 
             # Create categories
@@ -112,23 +121,23 @@ def seed(
             category_ids = {"EXPENSE": [], "INCOME": []}
             with get_api_client(base_url, token) as client:
                 api = tracko_sdk.CategoriesApi(client)
+                existing = _ids_by_name(unwrap_envelope(api.get_all5()))
                 for name, cat_type in SAMPLE_CATEGORIES:
-                    req = CategorySaveRequest(name=name, category_type=cat_type)
-                    result = unwrap_envelope(api.create6(req))
-                    if result:
-                        category_ids[cat_type].append(result.id)
+                    category_id = existing.get(name.casefold())
+                    if category_id is None:
+                        req = CategorySaveRequest(name=name, category_type=cat_type)
+                        category_id = unwrap_envelope(api.create6(req)).id
+                    category_ids[cat_type].append(category_id)
                     progress.update(task, advance=1)
 
             # Create contacts
             task = progress.add_task("Creating contacts...", total=len(SAMPLE_CONTACTS))
-            contact_ids = []
             with get_api_client(base_url, token) as client:
                 api = tracko_sdk.ContactsApi(client)
+                existing = _ids_by_name(unwrap_envelope(api.list_mine()))
                 for name, phone, email in SAMPLE_CONTACTS:
-                    req = ContactSaveRequest(name=name, phone_no=phone, email=email)
-                    result = unwrap_envelope(api.create5(req))
-                    if result:
-                        contact_ids.append(result.id)
+                    if name.casefold() not in existing:
+                        api.create5(ContactSaveRequest(name=name, phone_no=phone, email=email))
                     progress.update(task, advance=1)
 
             # Create currencies
@@ -141,29 +150,28 @@ def seed(
                     progress.update(task, advance=1)
 
             # Create transactions
-            if not skip_transactions and account_ids and category_ids["EXPENSE"]:
-                num_transactions = 90
-                task = progress.add_task("Creating transactions...", total=num_transactions)
+            if not skip_transactions:
+                task = progress.add_task("Creating transactions...", total=NUM_TRANSACTIONS)
 
                 with get_api_client(base_url, token) as client:
                     api = tracko_sdk.TransactionsApi(client)
-                    now = datetime.datetime.now()
+                    now = datetime.datetime.now(datetime.timezone.utc)
 
-                    for i in range(num_transactions):
+                    for i in range(NUM_TRANSACTIONS):
                         days_ago = random.randint(0, 90)
                         txn_date = now - datetime.timedelta(days=days_ago)
 
                         is_expense = random.random() < 0.8
-                        txn_type = "EXPENSE" if is_expense else "INCOME"
-                        cats = category_ids[txn_type]
+                        kind = "EXPENSE" if is_expense else "INCOME"
 
                         req = TransactionRequest(
                             account_id=random.choice(account_ids),
-                            category_id=random.choice(cats) if cats else None,
-                            amount=round(random.uniform(50, 5000), 2),
-                            transaction_type=txn_type,
-                            name=f"Sample {txn_type.lower()} {i+1}",
-                            date=txn_date
+                            category_id=random.choice(category_ids[kind]),
+                            original_amount=round(random.uniform(50, 5000), 2),
+                            original_currency=base_currency,
+                            transaction_type="1" if is_expense else "2",
+                            name=f"Sample {kind.lower()} {i+1}",
+                            var_date=txn_date
                         )
                         unwrap_envelope(api.create1(req))
                         progress.update(task, advance=1)
@@ -188,7 +196,8 @@ def seed(
                         progress.update(task, advance=1)
 
         print_success("Database seeded successfully!")
-        print_info(f"Created {len(account_ids)} accounts, {sum(len(v) for v in category_ids.values())} categories")
+        transactions = 0 if skip_transactions else NUM_TRANSACTIONS
+        print_info(f"{len(account_ids)} accounts, {len(SAMPLE_CATEGORIES)} categories, {transactions} transactions")
 
     except ApiException as e:
         handle_api_error(e)
