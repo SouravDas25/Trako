@@ -90,6 +90,39 @@ public class RecurringUpdateHttpIntegrationTest extends HttpIntegrationTestBase 
         assertThat(updated.path("exchangeRate").asDouble()).isGreaterThan(10);
     }
 
+    @Test
+    void aTransferThatBecomesAnExpense_releasesItsDestination() throws Exception {
+        long savings = create("/api/accounts", Map.of("name", "Savings", "currency", "INR"));
+        rent.put("transactionType", 3);
+        rent.put("toAccountId", savings);
+        long id = create("/api/recurring-transactions", rent);
+        rent.put("transactionType", 1);
+        rent.put("toAccountId", null);
+
+        assertThat(update(id, rent).path("toAccountId").isNull()).isTrue();
+        assertThat(call(HttpMethod.DELETE, "/api/accounts/" + savings, me, null).status()).isEqualTo(200);
+    }
+
+    @Test
+    void anExpenseWithADestination_doesNotKeepIt() throws Exception {
+        rent.put("toAccountId", create("/api/accounts", Map.of("name", "Savings", "currency", "INR")));
+
+        long id = create("/api/recurring-transactions", rent);
+
+        assertThat(get("/api/recurring-transactions/" + id).path("toAccountId").isNull()).isTrue();
+    }
+
+    @Test
+    void aTransferThatIsRenamed_keepsItsDestination() throws Exception {
+        long savings = create("/api/accounts", Map.of("name", "Savings", "currency", "INR"));
+        rent.put("transactionType", 3);
+        rent.put("toAccountId", savings);
+        long id = create("/api/recurring-transactions", rent);
+
+        assertThat(update(id, Map.of("name", "Saving")).path("toAccountId").asLong()).isEqualTo(savings);
+        assertThat(call(HttpMethod.DELETE, "/api/accounts/" + savings, me, null).status()).isNotEqualTo(200);
+    }
+
     private JsonNode update(long id, Map<String, Object> changes) throws Exception {
         assertThat(call(HttpMethod.PUT, "/api/recurring-transactions/" + id, me, changes).status()).isEqualTo(200);
         return get("/api/recurring-transactions/" + id);

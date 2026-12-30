@@ -72,6 +72,7 @@ public class RecurringTransactionService {
         // A new one, whatever id the request has
         recurringTransaction.setId(null);
         recurringTransaction.setUserId(userId);
+        removeUnusedDestination(recurringTransaction);
 
         // Ensure nextRunDate is set. If not, default to startDate
         if (recurringTransaction.getNextRunDate() == null) {
@@ -117,6 +118,7 @@ public class RecurringTransactionService {
         if (updates.getCategoryId() != null) existing.setCategoryId(updates.getCategoryId());
         if (updates.getToAccountId() != null) existing.setToAccountId(updates.getToAccountId());
         if (updates.getTransactionType() != null) existing.setTransactionType(updates.getTransactionType());
+        removeUnusedDestination(existing);
         if (updates.getFrequency() != null) existing.setFrequency(updates.getFrequency());
         updateRunDates(existing, updates);
         if (updates.isEndDateGiven()) existing.setEndDate(updates.getEndDate());
@@ -140,6 +142,15 @@ public class RecurringTransactionService {
         if (updates.getExchangeRate() != null) existing.setExchangeRate(updates.getExchangeRate());
 
         return recurringTransactionRepository.save(existing);
+    }
+
+    /**
+     * Only a transfer has a destination. That account could not be deleted if something else kept it.
+     */
+    private void removeUnusedDestination(RecurringTransaction recurringTransaction) {
+        if (recurringTransaction.getTransactionType() != TransactionType.TRANSFER) {
+            recurringTransaction.setToAccountId(null);
+        }
     }
 
     /**
