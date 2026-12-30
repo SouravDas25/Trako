@@ -1,8 +1,11 @@
 package com.trako.models.request;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.trako.enums.TransactionType;
+import com.trako.exceptions.BadRequestException;
 
 import java.util.Date;
+import java.util.Set;
 
 /**
  * Unified request model for creating transactions and transfers.
@@ -31,6 +34,27 @@ public record TransactionRequest(
         Long toAccountId,  // Required when transactionType=TRANSFER
         Long fromAccountId  // Alternative to accountId for transfers (for API clarity)
 ) {
+
+    /**
+     * Calculated by the backend. Whoever sends back a transaction as they got it includes them.
+     */
+    private static final Set<String> CALCULATED = Set.of("transfer", "sourceAccountId", "isCountable");
+
+    /**
+     * Refuses a field that does not exist, such as a misspelled one. It would otherwise look as if it was saved.
+     */
+    @JsonAnySetter
+    void refuseUnknown(String field, Object value) {
+        if (value == null || CALCULATED.contains(field)) {
+            return;
+        }
+        if (field.equals("amount")) {
+            // Next to the amount that counts, it is only what the client got before.
+            if (originalAmount != null) return;
+            throw new BadRequestException("amount is calculated. Use originalAmount to change it");
+        }
+        throw new BadRequestException("Unknown field: " + field);
+    }
 
     /**
      * Checks if this request represents a transfer (vs a regular transaction).

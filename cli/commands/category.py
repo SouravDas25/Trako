@@ -91,7 +91,7 @@ def get(
     try:
         with spinner(f"Fetching category {id}..."):
             with get_api_client(base_url, token) as client:
-                result = unwrap_envelope(tracko_sdk.CategoriesApi(client).get_by_id3(id=id))
+                result = unwrap_envelope(tracko_sdk.CategoriesApi(client).get_by_id2(id=id))
 
         print_json(result)
 
@@ -145,7 +145,7 @@ def delete(
     try:
         with spinner(f"Deleting category {id}..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.CategoriesApi(client).delete6(id=id))
+                unwrap_envelope(tracko_sdk.CategoriesApi(client).delete4(id=id))
 
         print_success(f"Category {id} deleted successfully")
 

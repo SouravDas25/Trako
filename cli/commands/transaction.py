@@ -33,8 +33,8 @@ def _parse_type(type_str: str) -> str:
     return type_str
 
 
-def _require_type(client, id: int, expected: str) -> None:
-    """Stop if the transaction is not an expense or income as expected. The update would turn it into one."""
+def _require_type(client, id: int, expected: str):
+    """Return the transaction. Stop if it is not an expense or income as expected: the update would turn it into one."""
     transaction = unwrap_envelope(tracko_sdk.TransactionsApi(client).get_by_id(id=id))
     if transaction.linked_transaction_id:
         actual = "transfer"
@@ -42,6 +42,26 @@ def _require_type(client, id: int, expected: str) -> None:
         actual = "income" if transaction.transaction_type == 2 else "expense"
     if actual != expected:
         print_error(f"Transaction {id} is not an {expected}. Use 'trako transaction update-{actual}' to change it")
+        raise typer.Exit(1)
+    return transaction
+
+
+def _changes_amount(transaction, amount: float | None, currency: str | None, exchange_rate: float | None) -> bool:
+    """Whether the update changes what the transaction costs in the base currency."""
+    if currency is not None and exchange_rate is None and transaction.exchange_rate != 1:
+        return True  # The server looks up the rate again
+    return (amount not in (None, transaction.original_amount)
+            or currency not in (None, transaction.original_currency)
+            or exchange_rate not in (None, transaction.exchange_rate))
+
+
+def _require_adjustable_splits(client, id: int) -> None:
+    """Stop if a split cannot follow a new amount. The server only adjusts open splits by weight."""
+    splits = unwrap_envelope(tracko_sdk.SplitsApi(client).get_by_transaction_id(transaction_id=id)) or []
+    stuck = [str(s.id) for s in splits if s.is_settled or not s.weight]
+    if stuck:
+        print_error(f"The amount cannot change: split {', '.join(stuck)} is settled or has a fixed amount. "
+                    "Delete it with 'trako split delete', update the expense, and create it again")
         raise typer.Exit(1)
 
 
@@ -382,7 +402,9 @@ def update_expense(
 
         with spinner(f"Updating expense {id}..."):
             with get_api_client(base_url, token) as client:
-                _require_type(client, id, "expense")
+                transaction = _require_type(client, id, "expense")
+                if _changes_amount(transaction, amount, currency, exchange_rate):
+                    _require_adjustable_splits(client, id)
                 result = unwrap_envelope(tracko_sdk.TransactionsApi(client).update(id=id, transaction_request=req))
 
         if raw:
@@ -472,7 +494,7 @@ def update_transfer(
         txn_date = datetime.strptime(date, "%Y-%m-%d") if date else None
 
         req = TransactionRequest(
-            account_id=from_account_id,
+            from_account_id=from_account_id,
             to_account_id=to_account_id,
             original_amount=amount,
             transaction_type="3",

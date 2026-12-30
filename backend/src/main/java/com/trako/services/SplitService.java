@@ -47,6 +47,23 @@ public class SplitService {
         return splitRepository.save(split);
     }
 
+    /**
+     * Gives everyone who pays by weight their part of the new amount of a transaction. Whoever has paid back, or owes a
+     * fixed amount, keeps theirs. The app compares those with its own after it has saved the transaction.
+     *
+     * @param amount in the base currency, like the splits
+     */
+    @Transactional
+    public void adjustToAmount(Long transactionId, double amount) {
+        for (Split split : splitRepository.findByTransactionId(transactionId)) {
+            boolean isSettled = Integer.valueOf(1).equals(split.getIsSettled());
+            if (!isSettled && split.getWeight() != null && split.getTotalWeight() != null) {
+                split.setAmount(amount * split.getWeight() / split.getTotalWeight());
+                splitRepository.save(split);
+            }
+        }
+    }
+
     @Transactional
     public void settleSplit(Long splitId) {
         splitRepository.settleSplit(splitId);

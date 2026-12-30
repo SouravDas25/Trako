@@ -156,7 +156,7 @@ def delete(
     try:
         with spinner(f"Deleting contact {id}..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.ContactsApi(client).delete5(id=id))
+                unwrap_envelope(tracko_sdk.ContactsApi(client).delete3(id=id))
 
         print_success(f"Contact {id} deleted successfully")
 

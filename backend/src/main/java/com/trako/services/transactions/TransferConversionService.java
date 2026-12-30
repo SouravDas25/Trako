@@ -8,6 +8,7 @@ import com.trako.exceptions.NotFoundException;
 import com.trako.models.request.TransactionRequest;
 import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionRepository;
+import com.trako.services.CurrencyService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,9 @@ public class TransferConversionService {
 
     @Autowired
     private TransferService transferService;
+
+    @Autowired
+    private CurrencyService currencyService;
 
     @Autowired
     private CreditTransactionService creditTransactionService;
@@ -88,8 +92,13 @@ public class TransferConversionService {
         if (request.name() != null) existing.setName(request.name());
         if (request.comments() != null) existing.setComments(request.comments());
         if (request.originalAmount() != null) existing.setOriginalAmount(request.originalAmount());
-        if (request.originalCurrency() != null) existing.setOriginalCurrency(request.originalCurrency());
-        if (request.exchangeRate() != null) existing.setExchangeRate(request.exchangeRate());
+        Double exchangeRate = request.exchangeRate();
+        if (request.originalCurrency() != null) {
+            exchangeRate = currencyService.resolveExchangeRate(userId, request.originalCurrency(), exchangeRate);
+            existing.setOriginalCurrency(request.originalCurrency());
+        }
+        if (exchangeRate != null) existing.setExchangeRate(exchangeRate);
+        validationService.validateResolvedExchangeRate(existing.getExchangeRate(), existing.getOriginalCurrency());
 
         Long transferCategoryId = transferService.getOrCreateTransferCategory(userId);
 

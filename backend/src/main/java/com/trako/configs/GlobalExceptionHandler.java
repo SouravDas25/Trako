@@ -89,6 +89,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        // Jackson wraps what a request model throws.
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof BadRequestException refusal) {
+                return handleBadRequestException(refusal);
+            }
+        }
         log.warn("Bad request");
         return Response.badRequest("Bad request");
     }
