@@ -195,18 +195,26 @@ def _replace_when_unused(binary: str, new_binary: str) -> None:
 
 def _is_used_by_others(binary: str) -> bool:
     # A packaged binary runs as two processes, and the first one is the parent of this one.
-    own = {os.getpid(), *(process.pid for process in psutil.Process().parents())}
-    for process in psutil.process_iter(["exe"]):
-        if process.pid in own or os.path.normcase(process.info["exe"] or "") != os.path.normcase(binary):
-            continue
-        try:
-            # A command that has ended stays in the list as a zombie until its parent notices. In containers that can
-            # take forever.
-            if process.status() != psutil.STATUS_ZOMBIE:
-                return True
-        except psutil.NoSuchProcess:
-            pass
+    checked = {os.getpid(), *(process.pid for process in psutil.Process().parents())}
+    # Once more for those that started in the meantime, so that the answer still holds when the binary is replaced.
+    while new := set(psutil.pids()) - checked:
+        if any(_runs(pid, binary) for pid in new):
+            return True
+        checked |= new
     return False
+
+
+def _runs(pid: int, binary: str) -> bool:
+    try:
+        process = psutil.Process(pid)
+        # The path itself can differ: Windows knows C:\Users\Administrator as C:\Users\ADMINI~1 too.
+        if not os.path.samefile(process.exe(), binary):
+            return False
+        # A command that has ended stays in the list as a zombie until its parent notices. In containers that can take
+        # forever.
+        return process.status() != psutil.STATUS_ZOMBIE
+    except (psutil.Error, OSError):
+        return False  # it has ended, or belongs to the system
 
 
 def _replace(binary: str, new_binary: str) -> None:
