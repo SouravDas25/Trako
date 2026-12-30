@@ -9,6 +9,7 @@ import com.trako.exceptions.NotFoundException;
 import com.trako.models.request.TransactionRequest;
 import com.trako.repositories.TransactionRepository;
 import com.trako.services.CurrencyService;
+import com.trako.services.SplitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Write-oriented service for {@link Transaction} mutations.
@@ -31,6 +33,9 @@ public class TransactionWriteService {
 
     @Autowired
     private TransactionRepository transactionRepository;
+
+    @Autowired
+    private SplitService splitService;
 
     @Autowired
     private CurrencyService currencyService;
@@ -151,12 +156,21 @@ public class TransactionWriteService {
         } else {
             // Regular stays/changes to DEBIT or CREDIT
             validationService.validateUpdateTransaction(request);
-            if (requestedType == TransactionType.CREDIT) {
-                return creditTransactionService.updateCreditTransaction(userId, existing, request);
-            } else {
-                return debitTransactionService.updateDebitTransaction(userId, existing, request);
+            Double amountBefore = baseAmount(existing);
+            Transaction updated = requestedType == TransactionType.CREDIT
+                    ? creditTransactionService.updateCreditTransaction(userId, existing, request)
+                    : debitTransactionService.updateDebitTransaction(userId, existing, request);
+            if (!Objects.equals(baseAmount(updated), amountBefore)) {
+                splitService.adjustToAmount(updated.getId(), baseAmount(updated));
             }
+            return updated;
         }
+    }
+
+    /** Calculated here, because the column is only up to date once it is read again. */
+    private static Double baseAmount(Transaction transaction) {
+        if (transaction.getOriginalAmount() == null || transaction.getExchangeRate() == null) return null;
+        return transaction.getOriginalAmount() * transaction.getExchangeRate();
     }
 
     private Transaction handleTransferUpdate(String userId, Transaction existing, TransactionRequest request) {
@@ -166,7 +180,8 @@ public class TransactionWriteService {
         Long resolvedFromAccountId = request.fromAccountId();
         Long resolvedToAccountId = request.toAccountId();
 
-        if (resolvedFromAccountId == null && isDebitSide) {
+        // Next to a destination, accountId is the source. On its own, it is the account of the side that is updated.
+        if (resolvedFromAccountId == null && (isDebitSide || resolvedToAccountId != null)) {
             resolvedFromAccountId = request.accountId();
         }
         if (resolvedToAccountId == null && isCreditSide) {

@@ -22,6 +22,7 @@ import com.trako.repositories.ContactRepository;
 import com.trako.repositories.SplitRepository;
 import com.trako.repositories.TransactionHistoryRepository;
 import com.trako.repositories.TransactionRepository;
+import com.trako.services.SplitService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
@@ -62,6 +63,9 @@ public class TransactionHistoryService {
 
     @Autowired
     private SplitRepository splitRepository;
+
+    @Autowired
+    private SplitService splitService;
 
     @Autowired
     private ContactRepository contactRepository;
@@ -436,6 +440,8 @@ public class TransactionHistoryService {
         } else if (snapshot.splits() != null) {
             // Null if they are not known, like in snapshots from before splits were recorded.
             applySplits(userId, snapshot.id(), snapshot.splits());
+        } else if (snapshot.originalAmount() != null && snapshot.exchangeRate() != null) {
+            splitService.adjustToAmount(snapshot.id(), snapshot.originalAmount() * snapshot.exchangeRate());
         }
     }
 

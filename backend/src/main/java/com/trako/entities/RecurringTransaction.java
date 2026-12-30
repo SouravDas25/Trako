@@ -1,5 +1,6 @@
 package com.trako.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.trako.enums.Frequency;
 import com.trako.enums.TransactionType;
 import com.trako.enums.TransactionTypeConverter;
@@ -92,6 +93,13 @@ public class RecurringTransaction {
     @Column(name = "end_date")
     private Date endDate;
 
+    /**
+     * Whether a request has an end date, even an empty one. An update removes it only then.
+     */
+    @Transient
+    @JsonIgnore
+    private boolean endDateGiven;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 
@@ -106,4 +114,9 @@ public class RecurringTransaction {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Date updatedAt;
+
+    public void setEndDate(Date endDate) {
+        this.endDate = endDate;
+        this.endDateGiven = true;
+    }
 }

@@ -111,7 +111,7 @@ def get(
     try:
         with spinner(f"Fetching account {id}..."):
             with get_api_client(base_url, token) as client:
-                result = unwrap_envelope(tracko_sdk.AccountsApi(client).get_by_id4(id=id))
+                result = unwrap_envelope(tracko_sdk.AccountsApi(client).get_by_id3(id=id))
 
         print_json(result)
 
@@ -165,7 +165,7 @@ def delete(
     try:
         with spinner(f"Deleting account {id}..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.AccountsApi(client).delete7(id=id))
+                unwrap_envelope(tracko_sdk.AccountsApi(client).delete5(id=id))
 
         print_success(f"Account {id} deleted successfully")
 

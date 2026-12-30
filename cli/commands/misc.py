@@ -193,7 +193,7 @@ def delete(
     try:
         with spinner(f"Deleting entry '{name}'..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.JSONStoreApi(client).delete4(name=name))
+                unwrap_envelope(tracko_sdk.JSONStoreApi(client).delete2(name=name))
 
         print_success(f"Entry '{name}' deleted successfully")
 

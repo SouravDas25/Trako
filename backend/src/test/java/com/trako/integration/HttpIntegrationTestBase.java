@@ -62,7 +62,7 @@ public abstract class HttpIntegrationTestBase {
     protected record Person(String id, String token) {
     }
 
-    protected record Reply(int status, JsonNode result) {
+    protected record Reply(int status, JsonNode result, String message) {
     }
 
     @BeforeEach
@@ -124,7 +124,7 @@ public abstract class HttpIntegrationTestBase {
         ResponseEntity<String> response = http.exchange(path, method, new HttpEntity<>(body, headers), String.class);
         String text = response.getBody();
         // Not every refusal has a JSON body.
-        JsonNode result = text != null && text.startsWith("{") ? json.readTree(text).path("result") : json.nullNode();
-        return new Reply(response.getStatusCode().value(), result);
+        JsonNode reply = text != null && text.startsWith("{") ? json.readTree(text) : json.nullNode();
+        return new Reply(response.getStatusCode().value(), reply.path("result"), reply.path("message").asText());
     }
 }

@@ -184,6 +184,61 @@ def test_transaction_update_transfer_amount(runner, created_transfer):
     assert _stored_amount(runner, created_transfer) == pytest.approx(120)
 
 
+def test_transaction_update_transfer_source_from_the_receiving_side(runner, created_transfer):
+    """--from-account-id is the source, whichever side of the transfer the ID belongs to."""
+    def stored(transaction_id):
+        return json.loads(runner.invoke(app, ["transaction", "get", str(transaction_id)]).stdout)
+
+    receiving = stored(created_transfer)["linkedTransactionId"]
+    destination = stored(receiving)["accountId"]
+    added = runner.invoke(app, ["account", "add", "--name", f"Source{uuid.uuid4().hex}", "--currency", "INR", "--raw"])
+    source = json.loads(added.stdout)["id"]
+
+    result = runner.invoke(app, [
+        "transaction", "update-transfer", str(receiving), "--from-account-id", str(source),
+    ])
+    assert result.exit_code == 0
+    assert stored(created_transfer)["accountId"] == source
+    assert stored(receiving)["accountId"] == destination
+
+
+def _add_split(runner, transaction_id, *options):
+    result = runner.invoke(app, [
+        "split", "create", "--transaction-id", str(transaction_id), "--user-id", "me", *options, "--raw",
+    ])
+    assert result.exit_code == 0
+    return json.loads(result.stdout)["id"]
+
+
+def test_transaction_update_amount_of_expense_split_by_weight(runner, created_expense):
+    """The splits follow the new amount."""
+    split = _add_split(runner, created_expense, "--weight", "1", "--total-weight", "2")
+    result = runner.invoke(app, ["transaction", "update-expense", str(created_expense), "--amount", "200"])
+    assert result.exit_code == 0
+    stored = json.loads(runner.invoke(app, ["split", "get", str(split)]).stdout)
+    assert stored["amount"] == pytest.approx(100)
+
+
+@pytest.mark.parametrize("settled", [True, False])
+def test_transaction_update_amount_refuses_settled_and_fixed_splits(runner, created_expense, settled):
+    """Nobody can know who pays the difference. Other changes are fine."""
+    if settled:
+        split = _add_split(runner, created_expense, "--weight", "1", "--total-weight", "2")
+        assert runner.invoke(app, ["split", "settle", str(split)], input="y\n").exit_code == 0
+    else:
+        _add_split(runner, created_expense, "--amount", "10")
+
+    result = runner.invoke(app, ["transaction", "update-expense", str(created_expense), "--amount", "200"])
+    assert result.exit_code == 1
+    assert "split" in result.output
+    assert _stored_amount(runner, created_expense) == pytest.approx(42)
+
+    renamed = runner.invoke(app, [
+        "transaction", "update-expense", str(created_expense), "--amount", "42", "--name", "Renamed",
+    ])
+    assert renamed.exit_code == 0
+
+
 def test_transaction_update_expense_refuses_income(runner, created_income):
     """update-expense does not turn an income into an expense."""
     result = runner.invoke(app, [

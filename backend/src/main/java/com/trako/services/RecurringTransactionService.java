@@ -118,9 +118,8 @@ public class RecurringTransactionService {
         if (updates.getToAccountId() != null) existing.setToAccountId(updates.getToAccountId());
         if (updates.getTransactionType() != null) existing.setTransactionType(updates.getTransactionType());
         if (updates.getFrequency() != null) existing.setFrequency(updates.getFrequency());
-        if (updates.getStartDate() != null) existing.setStartDate(updates.getStartDate());
-        if (updates.getNextRunDate() != null) existing.setNextRunDate(updates.getNextRunDate());
-        if (updates.getEndDate() != null) existing.setEndDate(updates.getEndDate());
+        updateRunDates(existing, updates);
+        if (updates.isEndDateGiven()) existing.setEndDate(updates.getEndDate());
         if (updates.getIsActive() != null) existing.setIsActive(updates.getIsActive());
 
         // Currency fields
@@ -130,6 +129,10 @@ public class RecurringTransactionService {
                 existing.setOriginalAmount(null);
                 existing.setExchangeRate(null);
             } else {
+                boolean isOtherCurrency = !updates.getOriginalCurrency().equals(existing.getOriginalCurrency());
+                if (isOtherCurrency && updates.getExchangeRate() == null) {
+                    existing.setExchangeRate(currencyService.resolveExchangeRate(userId, updates.getOriginalCurrency(), null));
+                }
                 existing.setOriginalCurrency(updates.getOriginalCurrency());
             }
         }
@@ -137,6 +140,27 @@ public class RecurringTransactionService {
         if (updates.getExchangeRate() != null) existing.setExchangeRate(updates.getExchangeRate());
 
         return recurringTransactionRepository.save(existing);
+    }
+
+    /**
+     * Before the first run, the next run follows a new start date. The app sends the old next run along with it.
+     */
+    private void updateRunDates(RecurringTransaction existing, RecurringTransaction updates) {
+        boolean isNewStart = updates.getStartDate() != null && !isSameTime(updates.getStartDate(), existing.getStartDate());
+        boolean isNewNextRun = updates.getNextRunDate() != null
+                && !isSameTime(updates.getNextRunDate(), existing.getNextRunDate());
+
+        if (updates.getStartDate() != null) existing.setStartDate(updates.getStartDate());
+        if (isNewNextRun) {
+            existing.setNextRunDate(updates.getNextRunDate());
+        } else if (isNewStart && existing.getLastRunDate() == null) {
+            existing.setNextRunDate(updates.getStartDate());
+        }
+    }
+
+    /** Dates from the database are Timestamps, which are never equal to a Date. */
+    private static boolean isSameTime(Date a, Date b) {
+        return b != null && a.getTime() == b.getTime();
     }
 
     @Transactional

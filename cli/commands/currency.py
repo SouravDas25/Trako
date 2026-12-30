@@ -121,7 +121,7 @@ def delete(
     try:
         with spinner(f"Deleting currency {code}..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.UserCurrenciesApi(client).delete(code=code))
+                unwrap_envelope(tracko_sdk.UserCurrenciesApi(client).delete7(code=code))
 
         print_success(f"Currency {code} deleted successfully")
 

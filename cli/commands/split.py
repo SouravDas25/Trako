@@ -69,7 +69,7 @@ def get(
     try:
         with spinner(f"Fetching split {id}..."):
             with get_api_client(base_url, token) as client:
-                result = unwrap_envelope(tracko_sdk.SplitsApi(client).get_by_id1(id=id))
+                result = unwrap_envelope(tracko_sdk.SplitsApi(client).get_by_id4(id=id))
 
         print_json(result)
 
@@ -148,7 +148,7 @@ def delete(
     try:
         with spinner(f"Deleting split {id}..."):
             with get_api_client(base_url, token) as client:
-                unwrap_envelope(tracko_sdk.SplitsApi(client).delete2(id=id))
+                unwrap_envelope(tracko_sdk.SplitsApi(client).delete6(id=id))
 
         print_success(f"Split {id} deleted successfully")
 

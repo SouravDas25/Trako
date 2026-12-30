@@ -188,15 +188,17 @@ public class SplitHttpIntegrationTest extends HttpIntegrationTestBase {
     }
 
     @Test
-    void editingTheTransaction_leavesItsSplitsAlone() throws Exception {
-        long id = createSplit(asha, 300, 1.0, 4.0);
+    void editingTheTransaction_adjustsSplitsByWeight_andLeavesFixedOnesAlone() throws Exception {
+        long byWeight = createSplit(asha, 300, 1.0, 4.0);
+        long fixed = createSplit(bina, 450.50, null, null);
 
         Reply edited = call(HttpMethod.PUT, "/api/transactions/" + dinner, me, expense("Late dinner", 2000));
         assertThat(edited.status()).isEqualTo(200);
 
         assertThat(get("/api/transactions/" + dinner).path("amount").asDouble()).isEqualTo(2000);
-        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(1);
-        assertSplit(get("/api/splits/" + id), id, 300, 1.0, 4.0);
+        assertThat(get("/api/splits/transaction/" + dinner)).hasSize(2);
+        assertSplit(get("/api/splits/" + byWeight), byWeight, 500, 1.0, 4.0);
+        assertSplit(get("/api/splits/" + fixed), fixed, 450.50, null, null);
     }
 
     @Test
@@ -281,7 +283,7 @@ public class SplitHttpIntegrationTest extends HttpIntegrationTestBase {
     }
 
     @Test
-    void undoingAnEdit_leavesTheSplitsAloneIfTheHistoryDoesNotHaveThem() throws Exception {
+    void undoingAnEdit_adjustsTheSplitsIfTheHistoryDoesNotHaveThem() throws Exception {
         long id = createSplit(asha, 300, 1.0, 4.0);
         editDinner("Late dinner", 2000);
         TransactionHistory entry = historyRepository
