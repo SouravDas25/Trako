@@ -1,17 +1,102 @@
 import json
 import os
 import sys
-from typing import Dict, Any, Tuple, Optional
+import time
+from contextlib import contextmanager
+from typing import Callable, Dict, Any, Tuple, Optional, TypeVar
 
 DEFAULT_BASE_URL = "https://trako.silent-samurai.org"
 
 ENV_VAR_PROFILE = "TRACKO_PROFILE"
 DEFAULT_PROFILE_NAME = "default"
 
+# Longer than one command can hold the lock, which it does while it renews a login.
+LOCK_TIMEOUT_SECONDS = 60
+
+T = TypeVar("T")
+
+_lock_depth = 0
+
 
 def config_path() -> str:
     """Return the absolute path to the config file."""
     return os.path.join(os.path.expanduser("~"), ".tracko-cli.json")
+
+
+@contextmanager
+def config_lock():
+    """Keep other commands from changing the config file.
+
+    Hold it from reading the file until the change is saved. Otherwise a command that runs at the same time can bring
+    back an old refresh token, and the auth server ends the login when that one is used again.
+    The system releases the lock when the process ends, however that happens.
+    """
+    global _lock_depth
+    if _lock_depth:
+        _lock_depth += 1
+        try:
+            yield
+        finally:
+            _lock_depth -= 1
+        return
+
+    try:
+        lock_file = open(config_path() + ".lock", "a+b")
+    except OSError:
+        yield  # Nothing can be saved here either, and save_config reports that.
+        return
+
+    with lock_file:
+        _acquire(lock_file)
+        _lock_depth = 1
+        try:
+            yield
+        finally:
+            _lock_depth = 0
+            _release(lock_file)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _try_lock(lock_file) -> None:
+        lock_file.seek(0)
+        msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+
+    def _release(lock_file) -> None:
+        lock_file.seek(0)
+        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _try_lock(lock_file) -> None:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _release(lock_file) -> None:
+        fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def _acquire(lock_file) -> None:
+    deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
+    while True:
+        try:
+            return _try_lock(lock_file)
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
+
+
+def _retry_while_in_use(action: Callable[[], T]) -> T:
+    """Windows refuses to replace a file that another command is reading, and to open one that is being replaced."""
+    for _ in range(100):
+        try:
+            return action()
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(0.02)
+    return action()
 
 
 def load_raw_config() -> Dict[str, Any]:
@@ -20,7 +105,7 @@ def load_raw_config() -> Dict[str, Any]:
     if not os.path.exists(path):
         return {}
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with _retry_while_in_use(lambda: open(path, "r", encoding="utf-8")) as f:
             return json.load(f) or {}
     except Exception:
         return {}
@@ -68,13 +153,14 @@ def load_config() -> Dict[str, Any]:
 
 
 def save_config(cfg: Dict[str, Any]) -> None:
-    """Save the config dictionary to disk."""
+    """Save the config dictionary to disk. Only its owner can read it, because it contains tokens."""
     path = config_path()
     tmp = path + ".tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            os.chmod(tmp, 0o600)
             json.dump(cfg, f, indent=2, sort_keys=True)
-        os.replace(tmp, path)
+        _retry_while_in_use(lambda: os.replace(tmp, path))
     except Exception as e:
         print(f"Error saving config: {e}", file=sys.stderr)
         if os.path.exists(tmp):
@@ -136,37 +222,40 @@ def get_token_from_args_or_config(args) -> Tuple[Optional[str], str]:
 
 
 def update_profile(profile_name: str, updates: Dict[str, Any]) -> None:
-    """Update keys in a specific profile and save."""
-    cfg = load_config()
-    if "profiles" not in cfg:
-        cfg["profiles"] = {}
-    
-    if profile_name not in cfg["profiles"]:
-        cfg["profiles"][profile_name] = {}
-        # If creating a new profile, set default base_url if not provided
-        if "base_url" not in updates:
-            cfg["profiles"][profile_name]["base_url"] = DEFAULT_BASE_URL
+    """Update keys in a specific profile and save. None removes a key."""
+    with config_lock():
+        cfg = load_config()
+        if "profiles" not in cfg:
+            cfg["profiles"] = {}
 
-    cfg["profiles"][profile_name].update(updates)
-    save_config(cfg)
+        if profile_name not in cfg["profiles"]:
+            cfg["profiles"][profile_name] = {}
+            # If creating a new profile, set default base_url if not provided
+            if "base_url" not in updates:
+                cfg["profiles"][profile_name]["base_url"] = DEFAULT_BASE_URL
+
+        profile = {**cfg["profiles"][profile_name], **updates}
+        cfg["profiles"][profile_name] = {k: v for k, v in profile.items() if v is not None}
+        save_config(cfg)
 
 
 def set_active_profile(profile_name: str) -> None:
     """Set the active profile in the config file."""
-    cfg = load_config()
-    # Ensure structure
-    if "profiles" not in cfg:
-        cfg["profiles"] = {}
-        
-    # Create profile if it doesn't exist
-    if profile_name not in cfg["profiles"]:
-        cfg["profiles"][profile_name] = {
-            "base_url": DEFAULT_BASE_URL,
-            "token": None
-        }
-    
-    cfg["active_profile"] = profile_name
-    save_config(cfg)
+    with config_lock():
+        cfg = load_config()
+        # Ensure structure
+        if "profiles" not in cfg:
+            cfg["profiles"] = {}
+
+        # Create profile if it doesn't exist
+        if profile_name not in cfg["profiles"]:
+            cfg["profiles"][profile_name] = {
+                "base_url": DEFAULT_BASE_URL,
+                "token": None
+            }
+
+        cfg["active_profile"] = profile_name
+        save_config(cfg)
 
 
 def list_profiles() -> Dict[str, Any]:
@@ -185,6 +274,7 @@ def get_update_setting(key: str, default: Any = None) -> Any:
 
 def set_update_setting(key: str, value: Any) -> None:
     """Set an update-related setting in the config root and save."""
-    cfg = load_config()
-    cfg[key] = value
-    save_config(cfg)
+    with config_lock():
+        cfg = load_config()
+        cfg[key] = value
+        save_config(cfg)

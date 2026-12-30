@@ -33,6 +33,8 @@ a = Analysis(
         "cli.core.api",
         "cli.core.config",
         "cli.core.output",
+        "cli.core.sso",
+        "cli.core.tls",
         "cli.utils",
         "cli.utils.dates",
         "cli.utils.formatting",

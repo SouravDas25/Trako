@@ -53,7 +53,8 @@ trako --help
 ## Quick Start
 
 ```bash
-trako auth login                          # Login
+trako auth login                          # Login with a Trako password
+trako auth login --sso                    # Or on the sign-in page, see Logging In
 trako account list                        # List accounts
 trako transaction add-expense --name "Lunch" --amount 50 --currency INR \
   --account-name Cash --category-name FOOD
@@ -63,11 +64,55 @@ trako db seed                             # Seed sample data
 
 All commands follow the pattern: `trako <group> <command> [options]`
 
+## Logging In
+
+`trako auth login` asks for your Trako username and password.
+
+`trako auth login --sso` logs in on the sign-in page of the server, if it has one (see
+[external login](../docs/external-auth.md)). It opens your browser and waits until you are done.
+
+### Without a browser: containers, servers and AI agents
+
+When there is no browser, `--sso` prints a link instead. No command waits for input:
+
+1. Start the login. Linux without a display is noticed by itself; elsewhere add `--no-browser`.
+
+   ```bash
+   trako auth login --sso --no-browser
+   ```
+
+2. Open the link on any device, for example your phone, and log in there. The browser then goes to an address
+   that starts with `http://127.0.0.1:43823/`. That page cannot be shown, which is expected.
+
+3. Copy the full address and finish the login within 5 minutes, in quotes:
+
+   ```bash
+   trako auth finish-login "http://127.0.0.1:43823/oauth2redirect?code=...&state=..."
+   ```
+
+An agent can run both commands itself: it shows you the link, and you give it the address. The address works once,
+and only on the computer that started the login.
+
+**How long it lasts:** the CLI renews the login by itself, also when several commands run at the same time. The auth
+server decides when it ends for good. The login is stored in `~/.tracko-cli.json`, so keep that file when a container is
+replaced. Do not copy it to a second one: the auth server ends a login that is used in two places.
+
+An agent acts as you, with everything you may do in Trako. `trako auth logout` ends its login on the auth server too.
+
+### Certificates
+
+The CLI only talks to an `https` server whose certificate it can check. If your server uses a certificate of its own, set
+`SSL_CERT_FILE` to a file with that certificate:
+
+```bash
+SSL_CERT_FILE=/path/to/certificate.pem trako account list
+```
+
 ## Command Groups
 
 | Group | Description | Key Commands |
 |-------|-------------|--------------|
-| `auth` | Authentication | `login`, `logout` |
+| `auth` | Authentication | `login`, `finish-login`, `logout` |
 | `account` | Bank accounts & balances | `list`, `add`, `balances`, `summary`, `transactions` |
 | `transaction` | Expenses, income & transfers | `add-expense`, `add-income`, `add-transfer`, `list`, `search`, `import-csv`, `summary` |
 | `budget` | Zero-based budgeting | `view`, `current`, `allocate`, `available` |
@@ -194,7 +239,9 @@ The setting is stored in `~/.tracko-cli.json` as `auto_update_check`.
 
 | Problem | Fix |
 |---------|-----|
-| Not logged in | `trako auth login` |
+| Not logged in | `trako auth login`, or `trako auth login --sso` |
+| "This server has no password login" | `trako auth login --sso` |
+| "No secure connection" | See [Certificates](#certificates) |
 | Wrong backend URL | `trako config set --base-url http://localhost:8080` |
 | Need different environment | `trako config use <profile>` |
 | Backend not running | Start with `task start` from project root |
@@ -210,6 +257,8 @@ cli/
 ├── core/
 │   ├── api.py          # API client wrapper
 │   ├── config.py       # Profile management
+│   ├── sso.py          # Login through the external auth server
+│   ├── tls.py          # Certificate checks
 │   └── output.py       # Rich output helpers
 └── utils/
     ├── prompts.py      # Interactive prompts
