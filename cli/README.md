@@ -124,7 +124,7 @@ SSL_CERT_FILE=/path/to/certificate.pem trako account list
 | `stats` | Spending analytics | `summary`, `category-summary` |
 | `currency` | Multi-currency management | `list`, `add`, `update`, `delete` |
 | `exchange` | Live exchange rates | `get` |
-| `user` | User management | `me`, `list`, `get`, `upsert` |
+| `user` | Current user | `me` |
 | `config` | CLI profiles | `list`, `show`, `use`, `set` |
 | `store` | Key-value JSON storage | `list`, `get`, `create`, `update`, `delete` |
 | `db` | Database operations | `seed` |

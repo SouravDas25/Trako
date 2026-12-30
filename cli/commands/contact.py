@@ -113,14 +113,21 @@ def update(
     email: Optional[str] = typer.Option(None, "--email", "-e", help="Email address"),
     raw: bool = typer.Option(False, "--raw", help="Output raw JSON"),
 ):
-    """Update a contact."""
+    """Update a contact. The phone number and email stay as they are unless given; "" removes them."""
     base_url, token = get_config_for_api()
 
     try:
-        req = ContactSaveRequest(name=name, phone_no=phone, email=email)
         with spinner(f"Updating contact {id}..."):
             with get_api_client(base_url, token) as client:
-                result = unwrap_envelope(tracko_sdk.ContactsApi(client).update3(id=id, contact_save_request=req))
+                api = tracko_sdk.ContactsApi(client)
+                # The server replaces the whole contact, so send what should stay as well
+                existing = unwrap_envelope(api.get_one(id=id))
+                req = ContactSaveRequest(
+                    name=name,
+                    phone_no=existing.phone_no if phone is None else phone,
+                    email=existing.email if email is None else email,
+                )
+                result = unwrap_envelope(api.update3(id=id, contact_save_request=req))
 
         if raw:
             print_json(result)

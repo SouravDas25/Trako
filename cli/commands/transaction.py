@@ -33,6 +33,18 @@ def _parse_type(type_str: str) -> str:
     return type_str
 
 
+def _require_type(client, id: int, expected: str) -> None:
+    """Stop if the transaction is not an expense or income as expected. The update would turn it into one."""
+    transaction = unwrap_envelope(tracko_sdk.TransactionsApi(client).get_by_id(id=id))
+    if transaction.linked_transaction_id:
+        actual = "transfer"
+    else:
+        actual = "income" if transaction.transaction_type == 2 else "expense"
+    if actual != expected:
+        print_error(f"Transaction {id} is not an {expected}. Use 'trako transaction update-{actual}' to change it")
+        raise typer.Exit(1)
+
+
 @app.command()
 def list(
     month: Optional[int] = typer.Option(None, "--month", help="Month (1-12)"),
@@ -370,6 +382,7 @@ def update_expense(
 
         with spinner(f"Updating expense {id}..."):
             with get_api_client(base_url, token) as client:
+                _require_type(client, id, "expense")
                 result = unwrap_envelope(tracko_sdk.TransactionsApi(client).update(id=id, transaction_request=req))
 
         if raw:
@@ -418,6 +431,7 @@ def update_income(
 
         with spinner(f"Updating income {id}..."):
             with get_api_client(base_url, token) as client:
+                _require_type(client, id, "income")
                 result = unwrap_envelope(tracko_sdk.TransactionsApi(client).update(id=id, transaction_request=req))
 
         if raw:
@@ -722,13 +736,13 @@ def total_expense(
 @app.command()
 def import_csv(
     file: str = typer.Option(..., "--file", "-f", help="CSV file path"),
-    currency: str = typer.Option("INR", "--currency", help="Default currency code"),
+    currency: str = typer.Option("INR", "--currency", help="Currency code for rows without one"),
 ):
     """Import transactions from CSV file.
 
     CSV columns: date, amount, type, category, account, currency, name, comments.
     'category' and 'account' should contain names (e.g. FOOD, Cash).
-    'currency' defaults to INR if omitted.
+    Rows without a 'currency' use the one from --currency, or INR.
     """
     base_url, token = get_config_for_api()
 
@@ -773,7 +787,7 @@ def import_csv(
                         account_id=aid,
                         category_id=category_id,
                         original_amount=float(row.get('amount', 0)),
-                        original_currency=row.get('currency', 'INR').strip() or 'INR',
+                        original_currency=(row.get('currency') or '').strip() or currency,
                         transaction_type=_parse_type(row.get('type', 'expense')),
                         name=row.get('name', ''),
                         comments=row.get('comments'),
