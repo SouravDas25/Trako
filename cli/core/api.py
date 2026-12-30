@@ -12,7 +12,7 @@ except ImportError:
     if os.path.isdir(_SDK_PATH) and _SDK_PATH not in sys.path:
         sys.path.insert(0, _SDK_PATH)
 
-from urllib3.exceptions import MaxRetryError, SSLError
+from urllib3.exceptions import HTTPError, MaxRetryError, SSLError
 
 import tracko_sdk
 from tracko_sdk.rest import ApiException
@@ -66,8 +66,26 @@ def unwrap_envelope(response):
     return response
 
 
+def _is_logged_in() -> bool:
+    """Whether the server still accepts the token of the active profile. Assumes so if it cannot tell."""
+    config = get_active_profile_config()
+    try:
+        with get_api_client(config.get("base_url", DEFAULT_BASE_URL), config.get("token")) as client:
+            tracko_sdk.UsersApi(client).me()
+    except ApiException as e:
+        return e.status != 401
+    except (HTTPError, OSError):
+        pass
+    return True
+
+
 def handle_api_error(e: ApiException, auth_call: bool = False) -> None:
     """Print an appropriate error message for an ApiException and exit."""
+    # The server also answers 401 for things that belong to someone else, or do not exist.
+    if e.status == 401 and not auth_call and _is_logged_in():
+        print_error("Not allowed: This does not exist, or you have no access to it. Check the IDs.")
+        sys.exit(1)
+
     if e.status == 401 and not auth_call:
         print_error("Unauthorized: Your token has expired or is invalid.")
         update_profile(get_active_profile_name(), {"token": None})
