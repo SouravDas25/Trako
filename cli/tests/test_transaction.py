@@ -142,14 +142,45 @@ def test_transaction_update_expense(runner, created_expense):
     assert "Updated Lunch" in result.stdout
 
 
-def test_transaction_update_income(runner, created_income):
-    """Updating an income amount prints a success message."""
+def _stored_amount(runner, transaction_id):
+    """Read the amount of a transaction back from the server."""
+    result = runner.invoke(app, ["transaction", "get", str(transaction_id)])
+    assert result.exit_code == 0
+    match = re.search(r'"originalAmount"\s*:\s*([\d.]+)', result.output)
+    assert match, f"originalAmount not found in output:\n{result.output}"
+    return float(match.group(1))
+
+
+def test_transaction_update_expense_amount(runner, created_expense):
+    """Updating an expense amount changes the stored amount."""
+    result = runner.invoke(app, [
+        "transaction", "update-expense", str(created_expense),
+        "--amount", "1490",
+    ])
+    assert result.exit_code == 0
+    assert "updated" in result.stdout.lower()
+    assert _stored_amount(runner, created_expense) == pytest.approx(1490)
+
+
+def test_transaction_update_income_amount(runner, created_income):
+    """Updating an income amount changes the stored amount."""
     result = runner.invoke(app, [
         "transaction", "update-income", str(created_income),
         "--amount", "2000.0",
     ])
     assert result.exit_code == 0
     assert "updated" in result.stdout.lower()
+    assert _stored_amount(runner, created_income) == pytest.approx(2000)
+
+
+def test_transaction_update_transfer_amount(runner, created_transfer):
+    """Updating a transfer amount changes the stored amount."""
+    result = runner.invoke(app, [
+        "transaction", "update-transfer", str(created_transfer),
+        "--amount", "120",
+    ])
+    assert result.exit_code == 0
+    assert _stored_amount(runner, created_transfer) == pytest.approx(120)
 
 
 def test_transaction_update_transfer(runner, created_transfer):

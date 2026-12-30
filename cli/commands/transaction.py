@@ -359,7 +359,7 @@ def update_expense(
         req = TransactionRequest(
             account_id=account_id,
             category_id=category_id,
-            amount=amount,
+            original_amount=amount,
             transaction_type="1",
             name=name,
             comments=comments,
@@ -407,7 +407,7 @@ def update_income(
         req = TransactionRequest(
             account_id=account_id,
             category_id=category_id,
-            amount=amount,
+            original_amount=amount,
             transaction_type="2",
             name=name,
             comments=comments,
