@@ -4,8 +4,15 @@
 set -euo pipefail
 
 REPO="SouravDas25/Tracko"
-INSTALL_DIR="/usr/local/bin"
 BINARY_NAME="trako"
+
+# The CLI updates itself, for which it has to be in a folder that the user can write to. One that is already in
+# /usr/local/bin stays there, so that there are never two.
+INSTALL_DIR="/usr/local/bin"
+if [ ! -w "$INSTALL_DIR" ] && [ ! -e "$INSTALL_DIR/$BINARY_NAME" ]; then
+  INSTALL_DIR="$HOME/.local/bin"
+  mkdir -p "$INSTALL_DIR"
+fi
 
 # ── Detect OS and architecture ─────────────────────────────────────────
 OS="$(uname -s)"
@@ -21,7 +28,11 @@ case "$OS" in
   Darwin)
     case "$ARCH" in
       x86_64) ASSET="trako-macos-x86_64" ;;
-      arm64)  ASSET="trako-macos-arm64" ;;
+      arm64)
+        echo "Error: There is no binary for Apple Silicon. Install the CLI from source:"
+        echo "https://github.com/$REPO/blob/main/cli/README.md"
+        exit 1
+        ;;
       *) echo "Error: Unsupported macOS architecture: $ARCH"; exit 1 ;;
     esac
     ;;
